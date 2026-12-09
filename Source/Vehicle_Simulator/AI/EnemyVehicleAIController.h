@@ -67,6 +67,12 @@ private:
     UPROPERTY(EditAnywhere, Category = "AI|Attack")
     float TargetSearchInterval = 0.5f;
 
+    // Random time between AI shots (the reload still applies), gives the player time to move or hide
+    UPROPERTY(EditAnywhere, Category = "AI|Attack")
+    FVector2D ShotDelayRange = FVector2D(4.f, 7.f);
+
+    float NextShotTime = 0.f;
+
     UPROPERTY()
     TObjectPtr<AArmoredVehicle> ControlledVehicle;
 

@@ -165,10 +165,14 @@ void AEnemyVehicleAIController::UpdateAttack(AArmoredVehicle* Target)
     const float Dot = FVector::DotProduct(WantedDirection, ControlledVehicle->GetMuzzleDirection());
     const float AimError = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Dot, -1.f, 1.f)));
 
-    if (AimError <= AimTolerance)
+    const float Now = GetWorld()->GetTimeSeconds();
+    if (AimError <= AimTolerance && Now >= NextShotTime)
     {
-        // Reload is checked inside, calling this every frame is fine
-        ControlledVehicle->FireWeapon();
+        // Reload is checked inside, so only start the wait after a real shot
+        if (ControlledVehicle->FireWeapon())
+        {
+            NextShotTime = Now + FMath::FRandRange(ShotDelayRange.X, ShotDelayRange.Y);
+        }
     }
 }
 
