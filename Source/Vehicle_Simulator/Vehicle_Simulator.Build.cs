@@ -17,7 +17,9 @@ public class Vehicle_Simulator : ModuleRules
 			"EnhancedInput",
 			"PhysicsCore",
 			"AIModule",
-			"GameplayTasks"
+			"GameplayTasks",
+			"GameplayCameras",
+			"ProceduralMeshComponent"
 		});
 	}
 }
