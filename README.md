@@ -33,7 +33,7 @@ Tuşlar `Content/Input` altındaki `IMC_Driver`, `IMC_Gunner` ve `IMC_Common` i�
 
 ```
 Source/Vehicle_Simulator
-  Vehicle/   ArmoredVehicle, VehiclePhysicsComponent, TurretComponent, GunnerPawn
+  Vehicle/   ArmoredVehicle, VehiclePhysicsComponent, TurretComponent, VehicleCosmeticsComponent, GunnerPawn
   Weapon/    WeaponComponent, VehicleWeapon, ProjectileWeapon, Cannon, Projectile, CannonShell, ExplosiveShell
   Player/    ArmoredPlayerController
   Game/      ArmoredGameMode
@@ -43,7 +43,7 @@ Source/Vehicle_Simulator
   Tests/     Otomasyon testleri
 ```
 
-`AArmoredVehicle` sürücü koltuğu olan pawn. Kendi başına iş yapmıyor, işi bileşenlere dağıtıyor: `UVehiclePhysicsComponent` sürüşü, `UTurretComponent` kuleyi, `UWeaponComponent` atışı yönetiyor.
+`AArmoredVehicle` sürücü koltuğu olan pawn. Kendi başına iş yapmıyor, işi bileşenlere dağıtıyor: `UVehiclePhysicsComponent` sürüşü, `UTurretComponent` kuleyi, `UWeaponComponent` atışı, `UVehicleCosmeticsComponent` de oyuna etkisi olmayan her şeyi (efektler, sesler, kamera sarsıntısı) yönetiyor.
 
 Nişancı koltuğu ayrı bir pawn (`AGunnerPawn`). Bunun sebebi Unreal'da bir oyuncunun sadece possess ettiği pawn üzerinden server RPC çağırabilmesi. Araç bu pawn'ı server'da kendisi spawn ediyor. Nişancının kendi kamerası yok, aracın kameralarından bakıyor.
 
@@ -70,7 +70,7 @@ Collision box gövdenin alt kısmını kaplıyor. Tank dururken yaylar yaklaşı
 
 Mermiler saniyede 220 metreyle ve tam yerçekimiyle uçuyor ve burunları hız yönüne bakıyor, uzak hedefe namluyu kaldırmak gerekiyor. `ACannonShell` çarpma açısına göre hasar veriyor: dik isabet tam hasar, 70 dereceden yatık isabet sekiyor ve hasar vermiyor. `AExplosiveShell` alan hasarı veriyor. Yeni silah eklemek için `UVehicleWeapon`'dan türetip `Fire` fonksiyonunu yazmak yeterli.
 
-Atış anında namlu ucunda kısa bir ışık parlıyor ve yakındaki oyuncuların kamerası sarsılıyor (`UFireCameraShake`). Mürettebat tam sarsıntıyı alıyor, uzaklaştıkça azalıyor.
+Atış anında namlu ucunda kısa bir ışık parlıyor ve yakındaki oyuncuların kamerası sarsılıyor (`UFireCameraShake`). Mürettebat tam sarsıntıyı alıyor, uzaklaştıkça azalıyor. Tank isabet alınca da mürettebatın kamerası kısa bir süre sarsılıyor.
 
 Can sıfırlanınca araç kullanılamaz hale geliyor ve 8 saniye sonra doğduğu yerde tamir edilmiş olarak geri geliyor.
 
@@ -85,7 +85,7 @@ Can sıfırlanınca araç kullanılamaz hale geliyor ve 8 saniye sonra doğduğu
 - `NS_TrackDust`: tank 150 cm/s üstünde giderken paletlerin arkasından toz.
 - `NS_WreckFire` ve `NS_WreckSmoke`: yanan tankın üstünde ateş ve duman, tamir edilince kapanıyor.
 
-Efektleri C++ oynatıyor, hangi efektin kullanılacağı `BP_ArmoredVehicle` ve `ACannonShell` blueprint'lerinde seçiliyor. Efektler sadece görsel, dedicated server'da oynatılmıyor. İsabet efektini her makine kendi mermisinin çarpmasıyla oynatıyor. Server mermiyi hemen silmiyor, gizleyip bir saniye sonra siliyor, böylece client'lar da kendi isabetlerini görüyor.
+Efektleri C++ oynatıyor. Tank efektleri `BP_ArmoredVehicle` içindeki CosmeticsComponent üzerinde, mermi efektleri `ACannonShell` blueprint'inde `GroundImpact`, `VehicleImpact` ve `Ricochet` alanlarında seçiliyor. Her alanda bir efekt ve bir ses var. Efektler sadece görsel, dedicated server'da oynatılmıyor. İsabet efektini her makine kendi mermisinin çarpmasıyla oynatıyor. Server mermiyi hemen silmiyor, gizleyip bir saniye sonra siliyor, böylece client'lar da kendi isabetlerini görüyor.
 
 Efektler motorla gelen Starter Content'teki Cascade efektlerinden (P_Explosion, P_Fire, P_Smoke, P_Sparks) Epic'in Cascade to Niagara Converter plugin'i ile çevrildi. Çevirirken boyutları tanka göre büyütüldü ve renkleri biraz toprak tonuna çekildi. Plugin sadece çeviri için açıldı, projede açık değil. Kullandıkları materyal ve texture'lar `Content/FX/Materials` ve `Content/FX/Textures` altında.
 
@@ -106,7 +106,7 @@ Ses seviyesini ayarlamak için:
 
 - Hepsini birden: `SC_TankSFX` sound class'ının Volume değeri (şu an 0.8).
 - Tek bir sesi: ses dosyasının kendi Volume değeri.
-- Motor ve palet: `BP_ArmoredVehicle` içinde Vehicle|Sound kategorisi. Rölanti ve tam hızdaki ses ve pitch değerleri ile sesin en yükseğe çıktığı hız (`SoundFullSpeed`) buradan değişiyor.
+- Motor ve palet: `BP_ArmoredVehicle` içinde CosmeticsComponent, Cosmetics|Sound kategorisi. Rölanti ve tam hızdaki ses ve pitch değerleri ile sesin en yükseğe çıktığı hız (`SoundFullSpeed`) buradan değişiyor.
 
 Döngü seslerinin duyulma mesafesi `ATT_TankLoop` (yaklaşık 60 m), atış ve patlamalarınki `ATT_Blast` (yaklaşık 250 m) içinde. Aynı anda çalabilecek ses sayısı `SCon_TankLoops` (8) ve `SCon_TankShots` (6) ile sınırlı, fazlası olursa en kısık olan susuyor. Sesler de efektler gibi dedicated server'da çalmıyor.
 
