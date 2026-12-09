@@ -17,17 +17,17 @@ Herkes oyuna izleyici olarak girer. Tab'a basınca boş olan ilk koltuğa oturur
 
 ## Kontroller
 
-| Rol | Tuş | İşlev |
-| --- | --- | --- |
-| Sürücü | W / S | Gaz ve geri vites |
-| Sürücü | A / D | Dönüş |
-| Sürücü | Space | Fren |
-| Nişancı | Fare | Kule ve namlu |
-| Nişancı | Sol tık | Ateş |
-| Ortak | Tab | Koltuk değiştir |
-| Ortak | C | 3rd person ve nişangâh arasında geçiş |
+| Rol | Klavye / fare | Gamepad | İşlev |
+| --- | --- | --- | --- |
+| Sürücü | W / S | Sağ tetik / sol tetik | Gaz ve geri vites |
+| Sürücü | A / D | Sol stick | Dönüş |
+| Sürücü | Space | A | Fren |
+| Nişancı | Fare | Sağ stick | Kule ve namlu |
+| Nişancı | Sol tık | Sağ tetik | Ateş |
+| Ortak | Tab | Y | Koltuk değiştir |
+| Ortak | C | Sağ stick'e basma | 3rd person ve nişangâh arasında geçiş |
 
-Gamepad için `IMC_Driver` ve `IMC_Gunner` içine sol stick (sürüş), sağ stick (`IA_RotateTurret`) ve sağ tetik (`IA_Fire`) eklemek yeterli, kod tarafında ek bir şey gerekmiyor.
+Tuşlar `Content/Input` altındaki `IMC_Driver`, `IMC_Gunner` ve `IMC_Common` içinde. Kod tarafı sadece input action'ları dinliyor, yeni tuş eklemek için C++'a dokunmak gerekmiyor.
 
 ## Kod yapısı
 
@@ -49,7 +49,7 @@ Nişancı koltuğu ayrı bir pawn (`AGunnerPawn`). Bunun sebebi Unreal'da bir oy
 
 Rol ayrıca bir değişkende tutulmuyor, possess edilen pawn'dan okunuyor. Araçsa sürücü, `AGunnerPawn` ise nişancı, ikisi de değilse izleyici.
 
-Tank mesh'leri +Y yönüne bakacak şekilde modellenmiş. Bu yüzden kule ve namlu doğrudan mesh'ler değil, +X'e bakan iki pivot (`TurretPivot`, `BarrelPivot`) üzerinden dönüyor. Mesh'ler bu pivotların altında -90 derece yaw ile duruyor. Namlu yönü ve namlu ucu da pivottan okunuyor, böylece mermi her zaman namlunun baktığı yerden çıkıyor.
+Tank mesh'leri +Y yönüne bakacak şekilde modellenmiş. Kule ve namlu bu yüzden +X'e bakan iki pivotla (`TurretPivot`, `BarrelPivot`) dönüyor, mesh'ler de bu pivotların altında -90 derece yaw ile duruyor. Namlu yönü ve namlu ucu pivottan okunduğu için mermi namlunun baktığı yerden çıkıyor.
 
 ### Fizik
 
@@ -57,7 +57,7 @@ Kök bileşen fizik simüle eden bir box. Altındaki 8 noktadan (her paletin alt
 
 Tüm değerler `FVehiclePhysicsConfig` içinde ve blueprint'ten ayarlanabiliyor. `bDrawDebug` açılınca süspansiyon ray'leri çiziliyor.
 
-Collision box gövdenin alt kısmını kaplıyor. Tank dururken yaylar yaklaşık 20 cm sıkışık ve gövde yerden yaklaşık 25 cm yukarıda kalıyor, böylece küçük tümsekleri gövde değil süspansiyon karşılıyor.
+Collision box gövdenin alt kısmını kaplıyor. Tank dururken yaylar yaklaşık 20 cm sıkışık ve gövde yerden yaklaşık 25 cm yukarıda kalıyor, küçük tümsekleri süspansiyon karşılıyor.
 
 ### Multiplayer
 
@@ -104,7 +104,6 @@ UnrealEditor-Cmd.exe Vehicle_Simulator.uproject -ExecCmds="Automation RunTests V
 
 ## Bilinen eksikler
 
-- Input asset'leri (IA ve IMC) editörde oluşturulduğu için gamepad tuşları henüz eklenmedi, yukarıdaki adımla eklenebilir.
 - AI navmesh kullanmıyor, engellerin etrafından dolaşamıyor.
 - Client tarafında atış ve kule için prediction yok, yüksek ping'de gecikme hissedilir.
 - Projede hazır Niagara efekti olmadığı için namlu ateşi bir ışık parlaması, mermi isabetinde de görsel efekt yok. `OnWeaponFired` ve `OnWrecked` event'lerine blueprint'ten efekt bağlanabilir.
