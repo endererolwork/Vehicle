@@ -8,12 +8,14 @@
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnHealthChanged, float, NewHealth);
 
 class AGunnerPawn;
+class UAudioComponent;
 class UBoxComponent;
 class UCameraComponent;
 class UCameraShakeBase;
 class UNiagaraComponent;
 class UNiagaraSystem;
 class UPointLightComponent;
+class USoundBase;
 class USpringArmComponent;
 class UStaticMeshComponent;
 class UTurretComponent;
@@ -107,6 +109,7 @@ private:
     void UpdateCameraBoom();
     void UpdateMuzzleFlash(float DeltaTime);
     void UpdateTrackDust();
+    void UpdateEngineSound(float DeltaTime);
     void HandleWrecked();
     void Respawn();
 
@@ -143,6 +146,13 @@ private:
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
     TObjectPtr<UNiagaraComponent> TrackDustRight;
+
+    // Looping engine and track sounds, volume and pitch follow the speed
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
+    TObjectPtr<UAudioComponent> EngineAudio;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
+    TObjectPtr<UAudioComponent> TrackAudio;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
     TObjectPtr<USpringArmComponent> SpringArm;
@@ -220,6 +230,54 @@ private:
 
     UPROPERTY(Transient)
     TArray<TObjectPtr<UNiagaraComponent>> WreckEffects;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
+    TObjectPtr<USoundBase> EngineSound;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
+    TObjectPtr<USoundBase> TrackSound;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
+    TObjectPtr<USoundBase> FireSound;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
+    TObjectPtr<USoundBase> WreckExplosionSound;
+
+    // Loops on the wreck until it respawns
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
+    TObjectPtr<USoundBase> WreckFireSound;
+
+    // Speed (cm/s) where the engine and tracks reach their max volume and pitch
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
+    float SoundFullSpeed = 900.f;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
+    float EngineIdleVolume = 0.4f;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
+    float EngineMaxVolume = 0.8f;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
+    float EngineIdlePitch = 0.8f;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
+    float EngineMaxPitch = 1.4f;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
+    float TrackMaxVolume = 0.6f;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
+    float TrackMinPitch = 0.6f;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
+    float TrackMaxPitch = 1.3f;
+
+    // Smoothed 0..1 values so the sound doesn't jump with every bump
+    float EngineLoad = 0.f;
+    float TrackLevel = 0.f;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UAudioComponent> WreckFireAudio;
 
     UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Camera")
     float ThirdPersonPitch = -12.f;

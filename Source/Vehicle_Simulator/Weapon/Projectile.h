@@ -5,6 +5,7 @@
 #include "Projectile.generated.h"
 
 class UNiagaraSystem;
+class USoundBase;
 class UProjectileMovementComponent;
 class USphereComponent;
 
@@ -36,6 +37,7 @@ protected:
 
     // Every machine. Which effect to play for this hit, null for none.
     virtual UNiagaraSystem* GetImpactEffect(const FHitResult& Hit) const;
+    virtual USoundBase* GetImpactSound(const FHitResult& Hit) const;
 
     UPROPERTY(VisibleAnywhere, Category = "Projectile")
     TObjectPtr<USphereComponent> CollisionSphere;
@@ -53,6 +55,12 @@ protected:
     // Played when the shell hits a pawn, usually a tank
     UPROPERTY(EditDefaultsOnly, Category = "Projectile|Effects")
     TObjectPtr<UNiagaraSystem> VehicleImpactEffect;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Projectile|Sound")
+    TObjectPtr<USoundBase> GroundImpactSound;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Projectile|Sound")
+    TObjectPtr<USoundBase> VehicleImpactSound;
 
 private:
     UFUNCTION()

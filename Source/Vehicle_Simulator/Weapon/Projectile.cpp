@@ -103,17 +103,29 @@ UNiagaraSystem* AProjectile::GetImpactEffect(const FHitResult& Hit) const
     return GroundImpactEffect;
 }
 
-void AProjectile::PlayImpactEffect(const FHitResult& Hit)
+USoundBase* AProjectile::GetImpactSound(const FHitResult& Hit) const
 {
-    UNiagaraSystem* Effect = GetImpactEffect(Hit);
-    if (!Effect)
+    if (Cast<APawn>(Hit.GetActor()))
     {
-        return;
+        return VehicleImpactSound;
     }
 
-    // Effects point up along their Z axis, line that up with the surface
-    const FRotator Rotation = FRotationMatrix::MakeFromZ(Hit.ImpactNormal).Rotator();
-    UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Effect, Hit.ImpactPoint, Rotation);
+    return GroundImpactSound;
+}
+
+void AProjectile::PlayImpactEffect(const FHitResult& Hit)
+{
+    if (UNiagaraSystem* Effect = GetImpactEffect(Hit))
+    {
+        // Effects point up along their Z axis, line that up with the surface
+        const FRotator Rotation = FRotationMatrix::MakeFromZ(Hit.ImpactNormal).Rotator();
+        UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Effect, Hit.ImpactPoint, Rotation);
+    }
+
+    if (USoundBase* Sound = GetImpactSound(Hit))
+    {
+        UGameplayStatics::PlaySoundAtLocation(this, Sound, Hit.ImpactPoint);
+    }
 }
 
 void AProjectile::StopAfterImpact()

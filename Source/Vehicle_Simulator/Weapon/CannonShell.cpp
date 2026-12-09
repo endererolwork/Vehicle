@@ -58,3 +58,13 @@ UNiagaraSystem* ACannonShell::GetImpactEffect(const FHitResult& Hit) const
 
     return Super::GetImpactEffect(Hit);
 }
+
+USoundBase* ACannonShell::GetImpactSound(const FHitResult& Hit) const
+{
+    if (RicochetSound && Cast<APawn>(Hit.GetActor()) && IsRicochet(Hit))
+    {
+        return RicochetSound;
+    }
+
+    return Super::GetImpactSound(Hit);
+}

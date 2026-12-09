@@ -25,6 +25,7 @@ public:
 protected:
     virtual void HandleImpact(const FHitResult& Hit) override;
     virtual UNiagaraSystem* GetImpactEffect(const FHitResult& Hit) const override;
+    virtual USoundBase* GetImpactSound(const FHitResult& Hit) const override;
 
     bool IsRicochet(const FHitResult& Hit) const;
 
@@ -39,4 +40,7 @@ protected:
     // A few sparks instead of the full hit effect when the shell bounces off
     UPROPERTY(EditDefaultsOnly, Category = "CannonShell|Effects")
     TObjectPtr<UNiagaraSystem> RicochetEffect;
+
+    UPROPERTY(EditDefaultsOnly, Category = "CannonShell|Sound")
+    TObjectPtr<USoundBase> RicochetSound;
 };

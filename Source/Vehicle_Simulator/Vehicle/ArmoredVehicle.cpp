@@ -1,5 +1,6 @@
 ﻿#include "ArmoredVehicle.h"
 
+#include "Components/AudioComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
@@ -85,6 +86,17 @@ AArmoredVehicle::AArmoredVehicle()
     TrackDustRight->SetRelativeLocation(FVector(-400.f, 170.f, -50.f));
     TrackDustRight->SetAutoActivate(false);
 
+    // Engine deck is at the back of the hull
+    EngineAudio = CreateDefaultSubobject<UAudioComponent>(TEXT("EngineAudio"));
+    EngineAudio->SetupAttachment(CollisionBox);
+    EngineAudio->SetRelativeLocation(FVector(-250.f, 0.f, 50.f));
+    EngineAudio->SetAutoActivate(false);
+
+    TrackAudio = CreateDefaultSubobject<UAudioComponent>(TEXT("TrackAudio"));
+    TrackAudio->SetupAttachment(CollisionBox);
+    TrackAudio->SetRelativeLocation(FVector(0.f, 0.f, -60.f));
+    TrackAudio->SetAutoActivate(false);
+
     // Third person camera follows the gun, not the mouse. UpdateCameraBoom sets the rotation.
     SpringArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("SpringArm"));
     SpringArm->SetupAttachment(CollisionBox);
@@ -136,6 +148,15 @@ void AArmoredVehicle::BeginPlay()
 
     TrackDustLeft->SetAsset(TrackDustEffect);
     TrackDustRight->SetAsset(TrackDustEffect);
+
+    if (GetNetMode() != NM_DedicatedServer)
+    {
+        EngineAudio->SetSound(EngineSound);
+        TrackAudio->SetSound(TrackSound);
+        TrackAudio->SetVolumeMultiplier(0.f);
+        EngineAudio->Play();
+        TrackAudio->Play();
+    }
 
     if (HasAuthority())
     {
@@ -193,6 +214,7 @@ void AArmoredVehicle::Tick(float DeltaTime)
         UpdateCameraBoom();
         UpdateMuzzleFlash(DeltaTime);
         UpdateTrackDust();
+        UpdateEngineSound(DeltaTime);
     }
 }
 
@@ -253,6 +275,11 @@ void AArmoredVehicle::HandleWeaponFired(FVector MuzzleLocation, FVector Directio
 
     MuzzleFlashAlpha = 1.f;
 
+    if (FireSound)
+    {
+        UGameplayStatics::PlaySoundAtLocation(this, FireSound, MuzzleLocation);
+    }
+
     if (MuzzleEffect)
     {
         // Effect blasts along its Z axis, point that down the barrel
@@ -304,6 +331,28 @@ void AArmoredVehicle::UpdateTrackDust()
             Dust->Deactivate();
         }
     }
+}
+
+void AArmoredVehicle::UpdateEngineSound(float DeltaTime)
+{
+    if (!IsAlive())
+    {
+        return;
+    }
+
+    const float SpeedAlpha = FMath::Clamp(GetVelocity().Size() / SoundFullSpeed, 0.f, 1.f);
+
+    // Throttle revs the engine a bit even before the tank starts moving
+    const float TargetLoad = FMath::Max(SpeedAlpha, FMath::Abs(DriveInput.Throttle) * 0.5f);
+    EngineLoad = FMath::FInterpTo(EngineLoad, TargetLoad, DeltaTime, 2.f);
+    EngineAudio->SetVolumeMultiplier(FMath::Lerp(EngineIdleVolume, EngineMaxVolume, EngineLoad));
+    EngineAudio->SetPitchMultiplier(FMath::Lerp(EngineIdlePitch, EngineMaxPitch, EngineLoad));
+
+    // Tracks are quiet while standing still or in the air
+    const float TargetTrack = PhysicsComponent->IsGrounded() ? SpeedAlpha : 0.f;
+    TrackLevel = FMath::FInterpTo(TrackLevel, TargetTrack, DeltaTime, 4.f);
+    TrackAudio->SetVolumeMultiplier(TrackMaxVolume * TrackLevel);
+    TrackAudio->SetPitchMultiplier(FMath::Lerp(TrackMinPitch, TrackMaxPitch, TrackLevel));
 }
 
 float AArmoredVehicle::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
@@ -376,6 +425,22 @@ void AArmoredVehicle::StartWreckEffects()
         UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, WreckExplosionEffect, GetActorLocation());
     }
 
+    if (WreckExplosionSound)
+    {
+        UGameplayStatics::PlaySoundAtLocation(this, WreckExplosionSound, GetActorLocation());
+    }
+
+    if (WreckFireSound)
+    {
+        WreckFireAudio = UGameplayStatics::SpawnSoundAttached(WreckFireSound, TurretPivot);
+    }
+
+    // Engine dies with the tank
+    EngineAudio->FadeOut(0.5f, 0.f);
+    TrackAudio->FadeOut(0.5f, 0.f);
+    EngineLoad = 0.f;
+    TrackLevel = 0.f;
+
     // Attached to the turret ring so they follow the wreck if it slides down a hill
     for (UNiagaraSystem* Effect : { WreckFireEffect.Get(), WreckSmokeEffect.Get() })
     {
@@ -406,6 +471,19 @@ void AArmoredVehicle::StopWreckEffects()
         }
     }
     WreckEffects.Reset();
+
+    if (WreckFireAudio)
+    {
+        WreckFireAudio->Stop();
+        WreckFireAudio = nullptr;
+    }
+
+    if (GetNetMode() != NM_DedicatedServer)
+    {
+        TrackAudio->SetVolumeMultiplier(0.f);
+        EngineAudio->FadeIn(1.f);
+        TrackAudio->Play();
+    }
 }
 
 void AArmoredVehicle::ToggleCamera()
