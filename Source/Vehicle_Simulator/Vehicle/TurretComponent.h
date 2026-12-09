@@ -4,6 +4,12 @@
 #include "Components/ActorComponent.h"
 #include "TurretComponent.generated.h"
 
+class USceneComponent;
+
+/**
+ * Turns the turret (yaw) and the barrel (pitch) with limited speed.
+ * The server owns the rotation, clients only smooth the replicated value.
+ */
 UCLASS(ClassGroup=(Vehicle), meta=(BlueprintSpawnableComponent))
 class VEHICLE_SIMULATOR_API UTurretComponent : public UActorComponent
 {
@@ -12,43 +18,58 @@ class VEHICLE_SIMULATOR_API UTurretComponent : public UActorComponent
 public:
     UTurretComponent();
 
-    UFUNCTION(BlueprintCallable, Category = "Turret")
-    void RotateTurret(float YawInput, float PitchInput, float DeltaTime);
+    virtual void TickComponent(float DeltaTime, ELevelTick TickType,
+        FActorComponentTickFunction* ThisTickFunction) override;
+
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+    void Initialize(USceneComponent* InTurretMesh, USceneComponent* InBarrelMesh);
+
+    // Server only. Yaw is relative to the hull, pitch is barrel elevation.
+    void SetTargetRotation(const FRotator& NewTarget);
+
+    // Server only. Used by the AI, works from the current barrel direction
+    // so it doesn't care how the meshes are oriented.
+    void AimAtLocation(const FVector& WorldLocation);
 
     UFUNCTION(BlueprintPure, Category = "Turret")
     FRotator GetTurretRotation() const { return TurretRotation; }
 
-    void Initialize(UStaticMeshComponent* InTurretMesh, UStaticMeshComponent* InBarrelMesh);
-
-protected:
-    virtual void BeginPlay() override;
-    virtual void GetLifetimeReplicatedProps(
-        TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+    float ClampPitch(float Pitch) const;
 
 private:
-    void ApplyMeshRotation();
+    void ApplyToMeshes();
 
-    UFUNCTION(Server, Reliable, WithValidation)
-    void Server_RotateTurret(FRotator NewRotation);
-
-    UFUNCTION()
-    void OnRep_TurretRotation();
-
-    UPROPERTY(ReplicatedUsing = OnRep_TurretRotation)
+    UPROPERTY(Replicated)
     FRotator TurretRotation = FRotator::ZeroRotator;
 
+    // Where the turret is trying to go (server)
+    FRotator TargetRotation = FRotator::ZeroRotator;
+
+    // What the meshes show. Same as TurretRotation on the server,
+    // interpolated on clients.
+    FRotator VisualRotation = FRotator::ZeroRotator;
+
+    // deg/s
     UPROPERTY(EditDefaultsOnly, Category = "Turret")
-    float TurretRotationSpeed = 60.f;
+    float TraverseSpeed = 40.f;
+
+    // deg/s
+    UPROPERTY(EditDefaultsOnly, Category = "Turret")
+    float ElevationSpeed = 20.f;
 
     UPROPERTY(EditDefaultsOnly, Category = "Turret")
-    float BarrelPitchMin = -10.f;
+    float BarrelPitchMin = -8.f;
 
     UPROPERTY(EditDefaultsOnly, Category = "Turret")
     float BarrelPitchMax = 20.f;
 
-    UPROPERTY()
-    TObjectPtr<UStaticMeshComponent> TurretMesh;
+    UPROPERTY(EditDefaultsOnly, Category = "Turret")
+    float ClientSmoothingSpeed = 15.f;
 
     UPROPERTY()
-    TObjectPtr<UStaticMeshComponent> BarrelMesh;
+    TObjectPtr<USceneComponent> TurretMesh;
+
+    UPROPERTY()
+    TObjectPtr<USceneComponent> BarrelMesh;
 };

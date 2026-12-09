@@ -2,150 +2,166 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
-#include "../Interfaces/IDamageable.h"
-#include "../Interfaces/IControllable.h"
-#include "../Interfaces/IRoleSwappable.h"
 #include "../VehicleTypes.h"
 #include "ArmoredVehicle.generated.h"
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnHealthChanged, float, NewHealth);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnRoleChanged, EVehicleRole, NewRole);
 
-class UVehiclePhysicsComponent;
-class UTurretComponent;
-class UWeaponComponent;
-class URoleComponent;
-class UStaticMeshComponent;
+class AGunnerPawn;
 class UBoxComponent;
-class USpringArmComponent;
 class UCameraComponent;
+class USpringArmComponent;
+class UStaticMeshComponent;
+class UTurretComponent;
+class UVehiclePhysicsComponent;
+class UWeaponComponent;
 
+/**
+ * The tank itself. Possessing it means sitting in the driver seat.
+ * The gunner seat is a separate pawn (AGunnerPawn) that the vehicle
+ * spawns on the server, so two players can use the same tank.
+ */
 UCLASS()
-class VEHICLE_SIMULATOR_API AArmoredVehicle : public APawn,
-    public IDamageable,
-    public IControllable,
-    public IRoleSwappable
+class VEHICLE_SIMULATOR_API AArmoredVehicle : public APawn
 {
     GENERATED_BODY()
 
 public:
     AArmoredVehicle();
 
-    // IDamageable
-    virtual void TakeDamage_Implementation(float Amount, AActor* DamageCauser) override;
-    virtual bool IsAlive_Implementation() const override;
-    virtual float GetHealth_Implementation() const override;
+    virtual void Tick(float DeltaTime) override;
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+    virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent,
+        AController* EventInstigator, AActor* DamageCauser) override;
+    virtual void NotifyControllerChanged() override;
 
-    // IControllable
-    virtual void SetInput_Implementation(float Throttle, float Steering, bool bBrake) override;
+    // Driver input. Called by the local driver or by the AI on the server.
+    void SetDriveInput(const FVehicleInput& NewInput);
+    const FVehicleInput& GetDriveInput() const { return DriveInput; }
 
-    // IRoleSwappable
-    virtual void OnRoleChanged_Implementation(EVehicleRole NewRole) override;
-    virtual EVehicleRole GetCurrentRole_Implementation() const override;
-
-    // Events
-    UPROPERTY(BlueprintAssignable, Category = "Vehicle")
-    FOnHealthChanged OnHealthChanged;
-
-    UPROPERTY(BlueprintAssignable, Category = "Vehicle")
-    FOnRoleChanged OnVehicleRoleChanged;
-
-    // Getters
-    UFUNCTION(BlueprintPure, Category = "Vehicle")
-    UVehiclePhysicsComponent* GetPhysicsComponent() const { return PhysicsComponent; }
+    // Server only, used by the gunner seat and the AI
+    bool FireWeapon();
 
     UFUNCTION(BlueprintPure, Category = "Vehicle")
-    UTurretComponent* GetTurretComponent() const { return TurretComponent; }
+    UVehiclePhysicsComponent* GetVehiclePhysics() const { return PhysicsComponent; }
 
     UFUNCTION(BlueprintPure, Category = "Vehicle")
-    UWeaponComponent* GetWeaponComponent() const { return WeaponComponent; }
+    UTurretComponent* GetTurret() const { return TurretComponent; }
 
-    // Kamera geçişi (sadece yerel client)
-    UFUNCTION(BlueprintCallable, Category = "Vehicle|Camera")
-    void ToggleCamera();
+    UFUNCTION(BlueprintPure, Category = "Vehicle")
+    UWeaponComponent* GetWeapon() const { return WeaponComponent; }
 
-    // Namlu uç pozisyonu ve yönü (ateş için)
+    AGunnerPawn* GetGunnerSeat() const { return GunnerSeat; }
+
     UFUNCTION(BlueprintPure, Category = "Vehicle|Weapon")
     FVector GetMuzzleLocation() const;
 
     UFUNCTION(BlueprintPure, Category = "Vehicle|Weapon")
-    FVector GetMuzzleForwardVector() const;
+    FVector GetMuzzleDirection() const;
+
+    // Cameras are local only, nothing here is replicated
+    UFUNCTION(BlueprintCallable, Category = "Vehicle|Camera")
+    void ToggleCamera();
+
+    void SetSightCameraActive(bool bActive);
+
+    UFUNCTION(BlueprintPure, Category = "Vehicle|Camera")
+    bool IsSightCameraActive() const;
+
+    UFUNCTION(BlueprintPure, Category = "Vehicle")
+    float GetHealth() const { return Health; }
+
+    UFUNCTION(BlueprintPure, Category = "Vehicle")
+    float GetMaxHealth() const { return MaxHealth; }
+
+    UFUNCTION(BlueprintPure, Category = "Vehicle")
+    bool IsAlive() const { return Health > 0.f; }
+
+    UPROPERTY(BlueprintAssignable, Category = "Vehicle")
+    FOnHealthChanged OnHealthChanged;
 
 protected:
     virtual void BeginPlay() override;
-    virtual void Tick(float DeltaTime) override;
-    virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
-    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-    // Server RPCs
-    UFUNCTION(Server, Reliable, WithValidation)
-    void Server_SetInput(float Throttle, float Steering, bool bBrake);
-
-    UFUNCTION(Server, Reliable, WithValidation)
-    void Server_SwitchRole(EVehicleRole NewRole);
-
-    // OnRep callbacks
-    UFUNCTION()
-    void OnRep_Health();
-
-    UFUNCTION()
-    void OnRep_CurrentRole();
+    // Called on every machine when health reaches zero. Fire, smoke etc. go here.
+    UFUNCTION(BlueprintImplementableEvent, Category = "Vehicle")
+    void OnWrecked();
 
 private:
-    // Components — SRP: her biri tek sorumlu
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mesh",
-		  meta = (AllowPrivateAccess = "true"))
-	TObjectPtr<UStaticMeshComponent> BodyMesh;
+    UFUNCTION(Server, Unreliable)
+    void Server_SetDriveInput(const FVehicleInput& NewInput);
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mesh",
-			  meta = (AllowPrivateAccess = "true"))
-	TObjectPtr<UStaticMeshComponent> TurretMesh;
+    UFUNCTION()
+    void OnRep_Health(float OldHealth);
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mesh",
-			  meta = (AllowPrivateAccess = "true"))
-	TObjectPtr<UStaticMeshComponent> BarrelMesh;
+    void SpawnGunnerSeat();
+    void UpdateCameraBoom();
+    void HandleWrecked();
+    void Respawn();
 
-    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components",
-              meta = (AllowPrivateAccess = "true"))
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mesh", meta = (AllowPrivateAccess = "true"))
+    TObjectPtr<UStaticMeshComponent> BodyMesh;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mesh", meta = (AllowPrivateAccess = "true"))
+    TObjectPtr<UStaticMeshComponent> TurretMesh;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mesh", meta = (AllowPrivateAccess = "true"))
+    TObjectPtr<UStaticMeshComponent> BarrelMesh;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
     TObjectPtr<UBoxComponent> CollisionBox;
 
-    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components",
-              meta = (AllowPrivateAccess = "true"))
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
     TObjectPtr<USpringArmComponent> SpringArm;
 
-    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components",
-              meta = (AllowPrivateAccess = "true"))
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
     TObjectPtr<UCameraComponent> ThirdPersonCamera;
 
-    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components",
-              meta = (AllowPrivateAccess = "true"))
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
     TObjectPtr<UCameraComponent> SightCamera;
 
-    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components",
-              meta = (AllowPrivateAccess = "true"))
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
     TObjectPtr<UVehiclePhysicsComponent> PhysicsComponent;
 
-    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components",
-              meta = (AllowPrivateAccess = "true"))
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
     TObjectPtr<UTurretComponent> TurretComponent;
 
-    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components",
-              meta = (AllowPrivateAccess = "true"))
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
     TObjectPtr<UWeaponComponent> WeaponComponent;
 
-    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components",
-              meta = (AllowPrivateAccess = "true"))
-    TObjectPtr<URoleComponent> RoleComponent;
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle")
+    TSubclassOf<AGunnerPawn> GunnerSeatClass;
 
-	UPROPERTY(ReplicatedUsing = OnRep_Health)
-	float Health = 100.f;
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle")
+    float MaxHealth = 100.f;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Vehicle")
-	float MaxHealth = 100.f;
+    // Seconds until a wrecked vehicle comes back at its spawn point
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle")
+    float RespawnDelay = 8.f;
 
-	UPROPERTY(ReplicatedUsing = OnRep_CurrentRole)
-	EVehicleRole CurrentRole = EVehicleRole::None;
+    // Distance from the barrel pivot to the end of the barrel
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Weapon")
+    float MuzzleOffset = 250.f;
 
-    // Input state (local)
-    FVehicleInput CurrentInput;
+    // Kick back on the hull when the cannon fires (kg * cm/s)
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Weapon")
+    float RecoilImpulse = 400000.f;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Camera")
+    float ThirdPersonPitch = -12.f;
+
+    UPROPERTY(Replicated)
+    TObjectPtr<AGunnerPawn> GunnerSeat;
+
+    // The owning client uses its own input, everybody else gets the server copy
+    // so all machines run the same physics.
+    UPROPERTY(Replicated)
+    FVehicleInput DriveInput;
+
+    UPROPERTY(ReplicatedUsing = OnRep_Health)
+    float Health = 100.f;
+
+    FTransform SpawnTransform;
+    FTimerHandle RespawnTimer;
 };

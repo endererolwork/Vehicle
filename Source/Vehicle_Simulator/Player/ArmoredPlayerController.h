@@ -2,96 +2,105 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
-#include "../Interfaces/IRoleSwappable.h"
+#include "../VehicleTypes.h"
 #include "ArmoredPlayerController.generated.h"
 
-class UInputMappingContext;
-class UInputAction;
 class AArmoredVehicle;
+class AGunnerPawn;
+class UInputAction;
+class UInputMappingContext;
+struct FInputActionValue;
 
+/**
+ * Turns Enhanced Input into vehicle commands. The role is not stored
+ * separately, it comes from the pawn we possess:
+ * AArmoredVehicle = driver, AGunnerPawn = gunner, anything else = none.
+ */
 UCLASS()
 class VEHICLE_SIMULATOR_API AArmoredPlayerController : public APlayerController
 {
-	GENERATED_BODY()
+    GENERATED_BODY()
 
 public:
-	AArmoredPlayerController();
+    UFUNCTION(BlueprintPure, Category = "Role")
+    EVehicleRole GetCurrentRole() const;
 
-	// Role switching
-	UFUNCTION(BlueprintCallable, Category = "Role")
-	void SwitchToDriverRole();
+    // The vehicle we are in, as driver or gunner
+    UFUNCTION(BlueprintPure, Category = "Role")
+    AArmoredVehicle* GetCurrentVehicle() const;
 
-	UFUNCTION(BlueprintCallable, Category = "Role")
-	void SwitchToGunnerRole();
+    const FString& GetStatusMessage() const { return StatusMessage; }
+    float GetStatusMessageTime() const { return StatusMessageTime; }
 
-	UFUNCTION(BlueprintPure, Category = "Role")
-	EVehicleRole GetCurrentRole() const { return CurrentRole; }
+    UFUNCTION(Client, Reliable)
+    void Client_ShowStatus(const FString& Message);
+
+    virtual void SetPawn(APawn* InPawn) override;
+    virtual void PawnLeavingGame() override;
 
 protected:
-	virtual void BeginPlay() override;
-	virtual void SetupInputComponent() override;
-	virtual void OnPossess(APawn* InPawn) override;
+    virtual void BeginPlay() override;
+    virtual void SetupInputComponent() override;
 
-	// Input Mapping Contexts
-	UPROPERTY(EditDefaultsOnly, Category = "Input|Contexts")
-	TObjectPtr<UInputMappingContext> IMC_Driver;
+    UPROPERTY(EditDefaultsOnly, Category = "Input|Contexts")
+    TObjectPtr<UInputMappingContext> IMC_Driver;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Input|Contexts")
-	TObjectPtr<UInputMappingContext> IMC_Gunner;
+    UPROPERTY(EditDefaultsOnly, Category = "Input|Contexts")
+    TObjectPtr<UInputMappingContext> IMC_Gunner;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Input|Contexts")
-	TObjectPtr<UInputMappingContext> IMC_Common;
+    UPROPERTY(EditDefaultsOnly, Category = "Input|Contexts")
+    TObjectPtr<UInputMappingContext> IMC_Common;
 
-	// Input Actions - Driver
-	UPROPERTY(EditDefaultsOnly, Category = "Input|Actions|Driver")
-	TObjectPtr<UInputAction> IA_Throttle;
+    UPROPERTY(EditDefaultsOnly, Category = "Input|Actions|Driver")
+    TObjectPtr<UInputAction> IA_Throttle;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Input|Actions|Driver")
-	TObjectPtr<UInputAction> IA_Steering;
+    UPROPERTY(EditDefaultsOnly, Category = "Input|Actions|Driver")
+    TObjectPtr<UInputAction> IA_Steering;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Input|Actions|Driver")
-	TObjectPtr<UInputAction> IA_Brake;
+    UPROPERTY(EditDefaultsOnly, Category = "Input|Actions|Driver")
+    TObjectPtr<UInputAction> IA_Brake;
 
-	// Input Actions - Gunner
-	UPROPERTY(EditDefaultsOnly, Category = "Input|Actions|Gunner")
-	TObjectPtr<UInputAction> IA_RotateTurret;
+    UPROPERTY(EditDefaultsOnly, Category = "Input|Actions|Gunner")
+    TObjectPtr<UInputAction> IA_RotateTurret;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Input|Actions|Gunner")
-	TObjectPtr<UInputAction> IA_Fire;
+    UPROPERTY(EditDefaultsOnly, Category = "Input|Actions|Gunner")
+    TObjectPtr<UInputAction> IA_Fire;
 
-	// Input Actions - Common
-	UPROPERTY(EditDefaultsOnly, Category = "Input|Actions|Common")
-	TObjectPtr<UInputAction> IA_SwitchRole;
+    UPROPERTY(EditDefaultsOnly, Category = "Input|Actions|Common")
+    TObjectPtr<UInputAction> IA_SwitchRole;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Input|Actions|Common")
-	TObjectPtr<UInputAction> IA_SwitchCamera;
+    UPROPERTY(EditDefaultsOnly, Category = "Input|Actions|Common")
+    TObjectPtr<UInputAction> IA_SwitchCamera;
 
 private:
-	void ApplyInputMappingContext(EVehicleRole NewRole);
+    UFUNCTION(Server, Reliable)
+    void Server_RequestRoleSwitch();
 
-	// Input callbacks - Driver
-	void OnThrottle(const struct FInputActionValue& Value);
-	void OnThrottleReleased(const struct FInputActionValue& Value);
-	void OnSteering(const struct FInputActionValue& Value);
-	void OnSteeringReleased(const struct FInputActionValue& Value);
-	void OnBrake(const struct FInputActionValue& Value);
-	void OnBrakeReleased(const struct FInputActionValue& Value);
+    void OnRoleChanged();
+    void ApplyInputMappingContext();
 
-	// Input callbacks - Gunner
-	void OnRotateTurret(const struct FInputActionValue& Value);
-	void OnFire(const struct FInputActionValue& Value);
+    AArmoredVehicle* GetDrivenVehicle() const;
+    AGunnerPawn* GetGunnerSeat() const;
+    void SendDriveInput();
 
-	// Input callbacks - Common
-	void OnSwitchRole(const struct FInputActionValue& Value);
-	void OnSwitchCamera(const struct FInputActionValue& Value);
+    // Driver
+    void OnThrottle(const FInputActionValue& Value);
+    void OnThrottleReleased(const FInputActionValue& Value);
+    void OnSteering(const FInputActionValue& Value);
+    void OnSteeringReleased(const FInputActionValue& Value);
+    void OnBrake(const FInputActionValue& Value);
+    void OnBrakeReleased(const FInputActionValue& Value);
 
-	UPROPERTY()
-	TObjectPtr<AArmoredVehicle> ControlledVehicle;
+    // Gunner
+    void OnRotateTurret(const FInputActionValue& Value);
+    void OnFire(const FInputActionValue& Value);
 
-	EVehicleRole CurrentRole = EVehicleRole::None;
+    // Both roles and spectators
+    void OnSwitchRole(const FInputActionValue& Value);
+    void OnSwitchCamera(const FInputActionValue& Value);
 
-	// Input state
-	float CurrentThrottle = 0.0f;
-	float CurrentSteering = 0.0f;
-	bool bCurrentBrake = false;
+    FVehicleInput DriveInput;
+
+    FString StatusMessage;
+    float StatusMessageTime = -100.f;
 };

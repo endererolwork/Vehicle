@@ -1,217 +1,275 @@
 ﻿#include "ArmoredVehicle.h"
 
+#include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/CollisionProfile.h"
+#include "Engine/World.h"
 #include "GameFramework/SpringArmComponent.h"
-#include "Camera/CameraComponent.h"
 #include "Net/UnrealNetwork.h"
+#include "TimerManager.h"
 
-#include "VehiclePhysicsComponent.h"
+#include "GunnerPawn.h"
 #include "TurretComponent.h"
+#include "VehiclePhysicsComponent.h"
+#include "../Vehicle_Simulator.h"
 #include "../Weapon/WeaponComponent.h"
-#include "RoleComponent.h"
 
 AArmoredVehicle::AArmoredVehicle()
 {
     PrimaryActorTick.bCanEverTick = true;
     bReplicates = true;
     SetReplicatingMovement(true);
+    NetCullDistanceSquared = FMath::Square(50000.f);
+    AutoPossessAI = EAutoPossessAI::Disabled;
 
-    // Root collision
     CollisionBox = CreateDefaultSubobject<UBoxComponent>(TEXT("CollisionBox"));
     SetRootComponent(CollisionBox);
     CollisionBox->SetBoxExtent(FVector(200.f, 100.f, 60.f));
     CollisionBox->SetSimulatePhysics(true);
-    CollisionBox->SetCollisionProfileName(TEXT("BlockAll"));
-    CollisionBox->SetLinearDamping(0.5f);
-    CollisionBox->SetAngularDamping(8.0f);
+    CollisionBox->SetCollisionProfileName(UCollisionProfile::PhysicsActor_ProfileName);
 
-    // Gövde mesh
     BodyMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BodyMesh"));
     BodyMesh->SetupAttachment(CollisionBox);
-    // Mesh'in görsel ilerisi Y eksenindeyse -90° döndürerek actor X (forward) ile hizala
+    // Physics only uses the box. Meshes stay query only so shells can still hit the turret.
+    BodyMesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    // The tank mesh faces +Y, rotate it to match the actor forward (+X)
     BodyMesh->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
 
-    // Kule — gövdeye bağlı
     TurretMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("TurretMesh"));
     TurretMesh->SetupAttachment(BodyMesh);
+    TurretMesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
     TurretMesh->SetRelativeLocation(FVector(0.f, 0.f, 60.f));
 
-    // Namlu — kuleye bağlı
     BarrelMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BarrelMesh"));
     BarrelMesh->SetupAttachment(TurretMesh);
+    BarrelMesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
     BarrelMesh->SetRelativeLocation(FVector(200.f, 0.f, 0.f));
 
-    // Kamera
+    // Third person camera follows the gun, not the mouse. UpdateCameraBoom sets the rotation.
     SpringArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("SpringArm"));
     SpringArm->SetupAttachment(CollisionBox);
-    SpringArm->TargetArmLength = 600.f;
-    SpringArm->SetRelativeLocation(FVector(0.f, 0.f, 100.f));
-    SpringArm->bUsePawnControlRotation = true;
+    SpringArm->SetRelativeLocation(FVector(0.f, 0.f, 150.f));
+    SpringArm->TargetArmLength = 900.f;
+    SpringArm->bUsePawnControlRotation = false;
+    SpringArm->SetUsingAbsoluteRotation(true);
+    SpringArm->bEnableCameraLag = true;
+    SpringArm->bEnableCameraRotationLag = true;
+    SpringArm->CameraRotationLagSpeed = 8.f;
 
     ThirdPersonCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("ThirdPersonCamera"));
     ThirdPersonCamera->SetupAttachment(SpringArm);
-    ThirdPersonCamera->SetActive(true);
+    ThirdPersonCamera->SetAutoActivate(true);
 
     SightCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("SightCamera"));
     SightCamera->SetupAttachment(BarrelMesh);
     SightCamera->SetRelativeLocation(FVector(100.f, 0.f, 0.f));
-    SightCamera->SetActive(false);
+    SightCamera->SetAutoActivate(false);
+    SightCamera->SetFieldOfView(40.f);
 
-    // Logic components
     PhysicsComponent = CreateDefaultSubobject<UVehiclePhysicsComponent>(TEXT("PhysicsComponent"));
-    TurretComponent  = CreateDefaultSubobject<UTurretComponent>(TEXT("TurretComponent"));
-    WeaponComponent  = CreateDefaultSubobject<UWeaponComponent>(TEXT("WeaponComponent"));
-    RoleComponent    = CreateDefaultSubobject<URoleComponent>(TEXT("RoleComponent"));
+    TurretComponent = CreateDefaultSubobject<UTurretComponent>(TEXT("TurretComponent"));
+    WeaponComponent = CreateDefaultSubobject<UWeaponComponent>(TEXT("WeaponComponent"));
+
+    GunnerSeatClass = AGunnerPawn::StaticClass();
+}
+
+void AArmoredVehicle::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(AArmoredVehicle, GunnerSeat);
+    DOREPLIFETIME(AArmoredVehicle, Health);
+    DOREPLIFETIME_CONDITION(AArmoredVehicle, DriveInput, COND_SkipOwner);
 }
 
 void AArmoredVehicle::BeginPlay()
 {
     Super::BeginPlay();
 
-    // TurretComponent'a mesh referanslarını ilet
-    if (TurretComponent)
+    TurretComponent->Initialize(TurretMesh, BarrelMesh);
+
+    // Older blueprint versions overrode these, make sure the boom follows the gun
+    SpringArm->bUsePawnControlRotation = false;
+    SpringArm->SetUsingAbsoluteRotation(true);
+
+    if (HasAuthority())
     {
-        TurretComponent->Initialize(TurretMesh, BarrelMesh);
+        Health = MaxHealth;
+        SpawnTransform = GetActorTransform();
+        SpawnGunnerSeat();
+    }
+}
+
+void AArmoredVehicle::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    if (HasAuthority() && GunnerSeat)
+    {
+        GunnerSeat->Destroy();
+        GunnerSeat = nullptr;
+    }
+
+    Super::EndPlay(EndPlayReason);
+}
+
+void AArmoredVehicle::SpawnGunnerSeat()
+{
+    if (!GunnerSeatClass)
+    {
+        return;
+    }
+
+    FActorSpawnParameters SpawnParams;
+    SpawnParams.Owner = this;
+    SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+    GunnerSeat = GetWorld()->SpawnActor<AGunnerPawn>(GunnerSeatClass, GetActorTransform(), SpawnParams);
+    if (GunnerSeat)
+    {
+        GunnerSeat->AttachToComponent(CollisionBox, FAttachmentTransformRules::KeepWorldTransform);
+        GunnerSeat->SetVehicle(this);
     }
 }
 
 void AArmoredVehicle::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
-    // Tick minimal — fizik PhysicsComponent'te
-}
 
-void AArmoredVehicle::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
-{
-    Super::SetupPlayerInputComponent(PlayerInputComponent);
-    // Enhanced Input kurulumu PlayerController'da yapılacak
-}
-
-void AArmoredVehicle::GetLifetimeReplicatedProps(
-    TArray<FLifetimeProperty>& OutLifetimeProps) const
-{
-    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-    DOREPLIFETIME(AArmoredVehicle, Health);
-    DOREPLIFETIME(AArmoredVehicle, CurrentRole);
-}
-
-// IDamageable
-void AArmoredVehicle::TakeDamage_Implementation(float Amount, AActor* DamageCauser)
-{
-    if (!HasAuthority()) return;
-    Health = FMath::Clamp(Health - Amount, 0.f, MaxHealth);
-    OnHealthChanged.Broadcast(Health);
-}
-
-bool AArmoredVehicle::IsAlive_Implementation() const
-{
-    return Health > 0.f;
-}
-
-float AArmoredVehicle::GetHealth_Implementation() const
-{
-    return Health;
-}
-
-// IControllable
-void AArmoredVehicle::SetInput_Implementation(
-    float Throttle, float Steering, bool bBrake)
-{
-    // Doğrudan fizik bileşenine ilet — RPC gecikmesi olmadan çalışır
-    if (PhysicsComponent)
-        PhysicsComponent->SetInput_Implementation(Throttle, Steering, bBrake);
-
-    // Multiplayer: client ise server'a da gönder
+    // Sent every frame on purpose: the RPC is unreliable, so a lost
+    // "released the key" packet gets corrected on the next frame.
     if (IsLocallyControlled() && !HasAuthority())
-        Server_SetInput(Throttle, Steering, bBrake);
-}
-
-// IRoleSwappable
-void AArmoredVehicle::OnRoleChanged_Implementation(EVehicleRole NewRole)
-{
-    if (HasAuthority())
     {
-        CurrentRole = NewRole;
-        OnVehicleRoleChanged.Broadcast(NewRole);
+        Server_SetDriveInput(DriveInput);
     }
-    else
+
+    PhysicsComponent->SetInput(IsAlive() ? DriveInput : FVehicleInput());
+
+    if (GetNetMode() != NM_DedicatedServer)
     {
-        Server_SwitchRole(NewRole);
+        UpdateCameraBoom();
     }
 }
 
-EVehicleRole AArmoredVehicle::GetCurrentRole_Implementation() const
+void AArmoredVehicle::SetDriveInput(const FVehicleInput& NewInput)
 {
-    return CurrentRole;
+    DriveInput.Throttle = FMath::Clamp(NewInput.Throttle, -1.f, 1.f);
+    DriveInput.Steering = FMath::Clamp(NewInput.Steering, -1.f, 1.f);
+    DriveInput.bBrake = NewInput.bBrake;
 }
 
-// Server RPCs
-void AArmoredVehicle::Server_SetInput_Implementation(
-    float Throttle, float Steering, bool bBrake)
+void AArmoredVehicle::Server_SetDriveInput_Implementation(const FVehicleInput& NewInput)
 {
-    CurrentInput.Throttle = Throttle;
-    CurrentInput.Steering = Steering;
-    CurrentInput.bBrake   = bBrake;
+    SetDriveInput(NewInput);
+}
 
-    if (PhysicsComponent)
+void AArmoredVehicle::NotifyControllerChanged()
+{
+    Super::NotifyControllerChanged();
+
+    // Driver changed or left. Runs on server and clients, so nobody keeps
+    // the old pedal input around.
+    DriveInput = FVehicleInput();
+}
+
+bool AArmoredVehicle::FireWeapon()
+{
+    if (!HasAuthority() || !IsAlive())
     {
-        PhysicsComponent->SetInput_Implementation(Throttle, Steering, bBrake);
+        return false;
     }
-}
 
-bool AArmoredVehicle::Server_SetInput_Validate(
-    float Throttle, float Steering, bool bBrake)
-{
-    // Anti-cheat: değerler makul aralıkta mı?
-    return FMath::Abs(Throttle) <= 1.f && FMath::Abs(Steering) <= 1.f;
-}
+    const FVector MuzzleLocation = GetMuzzleLocation();
+    const FVector Direction = GetMuzzleDirection();
 
-void AArmoredVehicle::Server_SwitchRole_Implementation(EVehicleRole NewRole)
-{
-    CurrentRole = NewRole;
-    OnVehicleRoleChanged.Broadcast(NewRole);
-}
+    if (!WeaponComponent->TryFire(MuzzleLocation, Direction))
+    {
+        return false;
+    }
 
-bool AArmoredVehicle::Server_SwitchRole_Validate(EVehicleRole NewRole)
-{
+    CollisionBox->AddImpulseAtLocation(-Direction * RecoilImpulse, MuzzleLocation);
     return true;
-}
-
-void AArmoredVehicle::ToggleCamera()
-{
-    if (!ThirdPersonCamera || !SightCamera) return;
-
-    const bool bSightWasActive = SightCamera->IsActive();
-    ThirdPersonCamera->SetActive(bSightWasActive);
-    SightCamera->SetActive(!bSightWasActive);
 }
 
 FVector AArmoredVehicle::GetMuzzleLocation() const
 {
-    if (BarrelMesh)
-    {
-        return BarrelMesh->GetComponentLocation();
-    }
-    return GetActorLocation() + FVector(0.f, 0.f, 60.f);
+    return BarrelMesh->GetComponentLocation() + GetMuzzleDirection() * MuzzleOffset;
 }
 
-FVector AArmoredVehicle::GetMuzzleForwardVector() const
+FVector AArmoredVehicle::GetMuzzleDirection() const
 {
-    if (BarrelMesh)
-    {
-        return BarrelMesh->GetForwardVector();
-    }
-    return GetActorForwardVector();
+    return BarrelMesh->GetForwardVector();
 }
 
-// OnRep callbacks
-void AArmoredVehicle::OnRep_Health()
+float AArmoredVehicle::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
+    AController* EventInstigator, AActor* DamageCauser)
+{
+    const float ActualDamage = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+    if (!HasAuthority() || !IsAlive() || ActualDamage <= 0.f)
+    {
+        return 0.f;
+    }
+
+    const float OldHealth = Health;
+    Health = FMath::Max(Health - ActualDamage, 0.f);
+
+    UE_LOG(LogVehicleSim, Log, TEXT("%s took %.1f damage from %s, health %.1f"),
+        *GetName(), ActualDamage, *GetNameSafe(DamageCauser), Health);
+
+    // OnRep doesn't run on the server, call it by hand
+    OnRep_Health(OldHealth);
+    return ActualDamage;
+}
+
+void AArmoredVehicle::OnRep_Health(float OldHealth)
 {
     OnHealthChanged.Broadcast(Health);
+
+    if (OldHealth > 0.f && Health <= 0.f)
+    {
+        HandleWrecked();
+    }
 }
 
-void AArmoredVehicle::OnRep_CurrentRole()
+void AArmoredVehicle::HandleWrecked()
 {
-    OnVehicleRoleChanged.Broadcast(CurrentRole);
+    OnWrecked();
+
+    if (HasAuthority())
+    {
+        DriveInput = FVehicleInput();
+        GetWorldTimerManager().SetTimer(RespawnTimer, this, &AArmoredVehicle::Respawn, RespawnDelay, false);
+    }
+}
+
+void AArmoredVehicle::Respawn()
+{
+    SetActorTransform(SpawnTransform, false, nullptr, ETeleportType::ResetPhysics);
+    CollisionBox->SetPhysicsLinearVelocity(FVector::ZeroVector);
+    CollisionBox->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+
+    const float OldHealth = Health;
+    Health = MaxHealth;
+    OnRep_Health(OldHealth);
+}
+
+void AArmoredVehicle::ToggleCamera()
+{
+    SetSightCameraActive(!IsSightCameraActive());
+}
+
+void AArmoredVehicle::SetSightCameraActive(bool bActive)
+{
+    SightCamera->SetActive(bActive);
+    ThirdPersonCamera->SetActive(!bActive);
+}
+
+bool AArmoredVehicle::IsSightCameraActive() const
+{
+    return SightCamera->IsActive();
+}
+
+void AArmoredVehicle::UpdateCameraBoom()
+{
+    // Look the same way the gun points, with a small downward angle
+    const float GunYaw = GetMuzzleDirection().Rotation().Yaw;
+    SpringArm->SetWorldRotation(FRotator(ThirdPersonPitch, GunYaw, 0.f));
 }
