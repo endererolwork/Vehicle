@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "Projectile.generated.h"
 
+class UNiagaraSystem;
 class UProjectileMovementComponent;
 class USphereComponent;
 
@@ -33,6 +34,9 @@ protected:
 
     void ApplyDamageTo(const FHitResult& Hit, float Amount);
 
+    // Every machine. Which effect to play for this hit, null for none.
+    virtual UNiagaraSystem* GetImpactEffect(const FHitResult& Hit) const;
+
     UPROPERTY(VisibleAnywhere, Category = "Projectile")
     TObjectPtr<USphereComponent> CollisionSphere;
 
@@ -42,10 +46,26 @@ protected:
     UPROPERTY(EditDefaultsOnly, Category = "Projectile")
     float Damage = 50.f;
 
+    // Dirt and smoke when the shell hits the ground or a prop
+    UPROPERTY(EditDefaultsOnly, Category = "Projectile|Effects")
+    TObjectPtr<UNiagaraSystem> GroundImpactEffect;
+
+    // Played when the shell hits a pawn, usually a tank
+    UPROPERTY(EditDefaultsOnly, Category = "Projectile|Effects")
+    TObjectPtr<UNiagaraSystem> VehicleImpactEffect;
+
 private:
     UFUNCTION()
     void OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor,
         UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit);
+
+    void PlayImpactEffect(const FHitResult& Hit);
+
+    // Stop and hide the shell after a hit. It is destroyed a bit later so
+    // clients still get to see their own copy hit something.
+    void StopAfterImpact();
+
+    bool bImpacted = false;
 
     UPROPERTY(Replicated)
     float LaunchSpeed = 22000.f;

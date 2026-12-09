@@ -4,8 +4,10 @@
 #include "Engine/CollisionProfile.h"
 #include "GameFramework/DamageType.h"
 #include "GameFramework/ProjectileMovementComponent.h"
+#include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
+#include "NiagaraFunctionLibrary.h"
 
 AProjectile::AProjectile()
 {
@@ -66,18 +68,64 @@ void AProjectile::BeginPlay()
 void AProjectile::OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor,
     UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit)
 {
-    if (!HasAuthority())
+    if (bImpacted)
     {
         return;
     }
+    bImpacted = true;
 
-    HandleImpact(Hit);
-    Destroy();
+    // Every machine flies its own copy, so every machine plays its own effect
+    if (GetNetMode() != NM_DedicatedServer)
+    {
+        PlayImpactEffect(Hit);
+    }
+
+    if (HasAuthority())
+    {
+        HandleImpact(Hit);
+    }
+
+    StopAfterImpact();
 }
 
 void AProjectile::HandleImpact(const FHitResult& Hit)
 {
     ApplyDamageTo(Hit, Damage);
+}
+
+UNiagaraSystem* AProjectile::GetImpactEffect(const FHitResult& Hit) const
+{
+    if (Cast<APawn>(Hit.GetActor()))
+    {
+        return VehicleImpactEffect;
+    }
+
+    return GroundImpactEffect;
+}
+
+void AProjectile::PlayImpactEffect(const FHitResult& Hit)
+{
+    UNiagaraSystem* Effect = GetImpactEffect(Hit);
+    if (!Effect)
+    {
+        return;
+    }
+
+    // Effects point up along their Z axis, line that up with the surface
+    const FRotator Rotation = FRotationMatrix::MakeFromZ(Hit.ImpactNormal).Rotator();
+    UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Effect, Hit.ImpactPoint, Rotation);
+}
+
+void AProjectile::StopAfterImpact()
+{
+    ProjectileMovement->StopMovementImmediately();
+    CollisionSphere->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    SetActorHiddenInGame(true);
+
+    if (HasAuthority())
+    {
+        SetLifeSpan(1.f);
+    }
 }
 
 void AProjectile::ApplyDamageTo(const FHitResult& Hit, float Amount)

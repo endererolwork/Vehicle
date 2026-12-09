@@ -9,6 +9,8 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
+#include "NiagaraComponent.h"
+#include "NiagaraFunctionLibrary.h"
 #include "TimerManager.h"
 
 #include "FireCameraShake.h"
@@ -72,6 +74,17 @@ AArmoredVehicle::AArmoredVehicle()
     MuzzleFlash->SetLightColor(FLinearColor(1.f, 0.6f, 0.25f));
     MuzzleFlash->SetCastShadows(false);
 
+    // Behind the tracks, a little above the ground
+    TrackDustLeft = CreateDefaultSubobject<UNiagaraComponent>(TEXT("TrackDustLeft"));
+    TrackDustLeft->SetupAttachment(CollisionBox);
+    TrackDustLeft->SetRelativeLocation(FVector(-400.f, -170.f, -50.f));
+    TrackDustLeft->SetAutoActivate(false);
+
+    TrackDustRight = CreateDefaultSubobject<UNiagaraComponent>(TEXT("TrackDustRight"));
+    TrackDustRight->SetupAttachment(CollisionBox);
+    TrackDustRight->SetRelativeLocation(FVector(-400.f, 170.f, -50.f));
+    TrackDustRight->SetAutoActivate(false);
+
     // Third person camera follows the gun, not the mouse. UpdateCameraBoom sets the rotation.
     SpringArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("SpringArm"));
     SpringArm->SetupAttachment(CollisionBox);
@@ -120,6 +133,9 @@ void AArmoredVehicle::BeginPlay()
     // Older blueprint versions overrode these, make sure the boom follows the gun
     SpringArm->bUsePawnControlRotation = false;
     SpringArm->SetUsingAbsoluteRotation(true);
+
+    TrackDustLeft->SetAsset(TrackDustEffect);
+    TrackDustRight->SetAsset(TrackDustEffect);
 
     if (HasAuthority())
     {
@@ -176,6 +192,7 @@ void AArmoredVehicle::Tick(float DeltaTime)
     {
         UpdateCameraBoom();
         UpdateMuzzleFlash(DeltaTime);
+        UpdateTrackDust();
     }
 }
 
@@ -236,6 +253,13 @@ void AArmoredVehicle::HandleWeaponFired(FVector MuzzleLocation, FVector Directio
 
     MuzzleFlashAlpha = 1.f;
 
+    if (MuzzleEffect)
+    {
+        // Effect blasts along its Z axis, point that down the barrel
+        const FRotator Rotation = FRotationMatrix::MakeFromZ(Direction).Rotator();
+        UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, MuzzleEffect, MuzzleLocation, Rotation);
+    }
+
     // Full shake for the crew, less for players standing nearby
     if (FireCameraShake)
     {
@@ -253,6 +277,33 @@ void AArmoredVehicle::UpdateMuzzleFlash(float DeltaTime)
 
     MuzzleFlashAlpha = FMath::Max(MuzzleFlashAlpha - DeltaTime / MuzzleFlashTime, 0.f);
     MuzzleFlash->SetIntensity(MuzzleFlashIntensity * MuzzleFlashAlpha);
+}
+
+void AArmoredVehicle::UpdateTrackDust()
+{
+    if (!TrackDustEffect)
+    {
+        return;
+    }
+
+    const float Speed = GetVelocity().Size();
+    const bool bDusty = IsAlive() && PhysicsComponent->IsGrounded() && Speed > TrackDustMinSpeed;
+
+    for (UNiagaraComponent* Dust : { TrackDustLeft.Get(), TrackDustRight.Get() })
+    {
+        if (bDusty)
+        {
+            if (!Dust->IsActive())
+            {
+                Dust->Activate();
+            }
+        }
+        else if (Dust->IsActive())
+        {
+            // Deactivate lets the dust that is already in the air fade out
+            Dust->Deactivate();
+        }
+    }
 }
 
 float AArmoredVehicle::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
@@ -283,10 +334,16 @@ void AArmoredVehicle::OnRep_Health(float OldHealth)
     {
         HandleWrecked();
     }
+    else if (OldHealth <= 0.f && Health > 0.f)
+    {
+        // Back from a respawn
+        StopWreckEffects();
+    }
 }
 
 void AArmoredVehicle::HandleWrecked()
 {
+    StartWreckEffects();
     OnWrecked();
 
     if (HasAuthority())
@@ -305,6 +362,50 @@ void AArmoredVehicle::Respawn()
     const float OldHealth = Health;
     Health = MaxHealth;
     OnRep_Health(OldHealth);
+}
+
+void AArmoredVehicle::StartWreckEffects()
+{
+    if (GetNetMode() == NM_DedicatedServer)
+    {
+        return;
+    }
+
+    if (WreckExplosionEffect)
+    {
+        UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, WreckExplosionEffect, GetActorLocation());
+    }
+
+    // Attached to the turret ring so they follow the wreck if it slides down a hill
+    for (UNiagaraSystem* Effect : { WreckFireEffect.Get(), WreckSmokeEffect.Get() })
+    {
+        if (!Effect)
+        {
+            continue;
+        }
+
+        UNiagaraComponent* Component = UNiagaraFunctionLibrary::SpawnSystemAttached(Effect, TurretPivot, NAME_None,
+            FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, false);
+        if (Component)
+        {
+            // World rotation so smoke and fire rise straight up even if the hull is tilted
+            Component->SetUsingAbsoluteRotation(true);
+            Component->SetWorldRotation(FRotator::ZeroRotator);
+            WreckEffects.Add(Component);
+        }
+    }
+}
+
+void AArmoredVehicle::StopWreckEffects()
+{
+    for (UNiagaraComponent* Component : WreckEffects)
+    {
+        if (Component)
+        {
+            Component->DestroyComponent();
+        }
+    }
+    WreckEffects.Reset();
 }
 
 void AArmoredVehicle::ToggleCamera()

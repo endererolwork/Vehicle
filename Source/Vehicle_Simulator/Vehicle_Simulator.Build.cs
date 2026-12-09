@@ -19,6 +19,7 @@ public class Vehicle_Simulator : ModuleRules
 			"AIModule",
 			"GameplayTasks",
 			"GameplayCameras",
+			"Niagara",
 			"ProceduralMeshComponent"
 		});
 	}

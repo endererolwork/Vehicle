@@ -11,6 +11,8 @@ class AGunnerPawn;
 class UBoxComponent;
 class UCameraComponent;
 class UCameraShakeBase;
+class UNiagaraComponent;
+class UNiagaraSystem;
 class UPointLightComponent;
 class USpringArmComponent;
 class UStaticMeshComponent;
@@ -104,8 +106,13 @@ private:
     void SpawnGunnerSeat();
     void UpdateCameraBoom();
     void UpdateMuzzleFlash(float DeltaTime);
+    void UpdateTrackDust();
     void HandleWrecked();
     void Respawn();
+
+    // Cosmetic only, every machine except a dedicated server
+    void StartWreckEffects();
+    void StopWreckEffects();
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mesh", meta = (AllowPrivateAccess = "true"))
     TObjectPtr<UStaticMeshComponent> BodyMesh;
@@ -129,6 +136,13 @@ private:
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
     TObjectPtr<UBoxComponent> CollisionBox;
+
+    // Dust behind each track, turned on while driving
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
+    TObjectPtr<UNiagaraComponent> TrackDustLeft;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
+    TObjectPtr<UNiagaraComponent> TrackDustRight;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
     TObjectPtr<USpringArmComponent> SpringArm;
@@ -181,6 +195,31 @@ private:
     float MuzzleFlashTime = 0.12f;
 
     float MuzzleFlashAlpha = 0.f;
+
+    // Fire and smoke at the end of the barrel
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Effects")
+    TObjectPtr<UNiagaraSystem> MuzzleEffect;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Effects")
+    TObjectPtr<UNiagaraSystem> TrackDustEffect;
+
+    // Below this speed (cm/s) the tracks don't kick up dust
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Effects")
+    float TrackDustMinSpeed = 150.f;
+
+    // One big blast when the tank is destroyed
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Effects")
+    TObjectPtr<UNiagaraSystem> WreckExplosionEffect;
+
+    // These two keep burning on the wreck until it respawns
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Effects")
+    TObjectPtr<UNiagaraSystem> WreckFireEffect;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Effects")
+    TObjectPtr<UNiagaraSystem> WreckSmokeEffect;
+
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UNiagaraComponent>> WreckEffects;
 
     UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Camera")
     float ThirdPersonPitch = -12.f;

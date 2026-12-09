@@ -1,5 +1,7 @@
 #include "CannonShell.h"
 
+#include "GameFramework/Pawn.h"
+
 #include "../Vehicle_Simulator.h"
 
 ACannonShell::ACannonShell()
@@ -38,4 +40,21 @@ void ACannonShell::HandleImpact(const FHitResult& Hit)
     }
 
     ApplyDamageTo(Hit, Damage * AngleScale);
+}
+
+bool ACannonShell::IsRicochet(const FHitResult& Hit) const
+{
+    const float ImpactAngle = GetImpactAngle(GetActorForwardVector(), Hit.ImpactNormal);
+    return GetAngleDamageScale(ImpactAngle, RicochetAngle, MinAngleDamageScale) <= 0.f;
+}
+
+UNiagaraSystem* ACannonShell::GetImpactEffect(const FHitResult& Hit) const
+{
+    // Only armor makes the shell bounce, a shallow hit on dirt still digs in
+    if (RicochetEffect && Cast<APawn>(Hit.GetActor()) && IsRicochet(Hit))
+    {
+        return RicochetEffect;
+    }
+
+    return Super::GetImpactEffect(Hit);
 }

@@ -24,6 +24,9 @@ public:
 
 protected:
     virtual void HandleImpact(const FHitResult& Hit) override;
+    virtual UNiagaraSystem* GetImpactEffect(const FHitResult& Hit) const override;
+
+    bool IsRicochet(const FHitResult& Hit) const;
 
     // Angle from the surface normal (0 = straight on) above which the shell ricochets
     UPROPERTY(EditDefaultsOnly, Category = "CannonShell")
@@ -32,4 +35,8 @@ protected:
     // Damage multiplier right before the ricochet angle
     UPROPERTY(EditDefaultsOnly, Category = "CannonShell")
     float MinAngleDamageScale = 0.4f;
+
+    // A few sparks instead of the full hit effect when the shell bounces off
+    UPROPERTY(EditDefaultsOnly, Category = "CannonShell|Effects")
+    TObjectPtr<UNiagaraSystem> RicochetEffect;
 };
