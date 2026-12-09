@@ -34,11 +34,11 @@ protected:
     TSubclassOf<AEnemyVehicleAIController> EnemyControllerClass;
 
     UPROPERTY(EditDefaultsOnly, Category = "Vehicles|Enemy")
-    int32 EnemyCount = 1;
+    int32 EnemyCount = 2;
 
     // Enemies spawn this far in front of the player tank
     UPROPERTY(EditDefaultsOnly, Category = "Vehicles|Enemy")
-    float EnemySpawnDistance = 5000.f;
+    float EnemySpawnDistance = 9000.f;
 
 private:
     AArmoredVehicle* SpawnVehicle(const FVector& Location, const FRotator& Rotation);
