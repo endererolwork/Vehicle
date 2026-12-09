@@ -10,6 +10,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnHealthChanged, float, NewHealth);
 class AGunnerPawn;
 class UBoxComponent;
 class UCameraComponent;
+class UCameraShakeBase;
+class UPointLightComponent;
 class USpringArmComponent;
 class UStaticMeshComponent;
 class UTurretComponent;
@@ -95,19 +97,35 @@ private:
     UFUNCTION()
     void OnRep_Health(float OldHealth);
 
+    // Runs on every machine when the cannon fires, only cosmetic things here
+    UFUNCTION()
+    void HandleWeaponFired(FVector MuzzleLocation, FVector Direction);
+
     void SpawnGunnerSeat();
     void UpdateCameraBoom();
+    void UpdateMuzzleFlash(float DeltaTime);
     void HandleWrecked();
     void Respawn();
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mesh", meta = (AllowPrivateAccess = "true"))
     TObjectPtr<UStaticMeshComponent> BodyMesh;
 
+    // The tank meshes are modelled facing +Y. The pivots face +X like the actor,
+    // the turret component rotates them and the meshes just ride along.
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mesh", meta = (AllowPrivateAccess = "true"))
+    TObjectPtr<USceneComponent> TurretPivot;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mesh", meta = (AllowPrivateAccess = "true"))
+    TObjectPtr<USceneComponent> BarrelPivot;
+
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mesh", meta = (AllowPrivateAccess = "true"))
     TObjectPtr<UStaticMeshComponent> TurretMesh;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mesh", meta = (AllowPrivateAccess = "true"))
     TObjectPtr<UStaticMeshComponent> BarrelMesh;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
+    TObjectPtr<UPointLightComponent> MuzzleFlash;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
     TObjectPtr<UBoxComponent> CollisionBox;
@@ -142,11 +160,27 @@ private:
 
     // Distance from the barrel pivot to the end of the barrel
     UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Weapon")
-    float MuzzleOffset = 250.f;
+    float MuzzleOffset = 450.f;
 
     // Kick back on the hull when the cannon fires (kg * cm/s)
     UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Weapon")
-    float RecoilImpulse = 400000.f;
+    float RecoilImpulse = 1200000.f;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Weapon")
+    TSubclassOf<UCameraShakeBase> FireCameraShake;
+
+    // Players further away than this don't feel the shot
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Weapon")
+    float FireShakeRadius = 3000.f;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Weapon")
+    float MuzzleFlashIntensity = 200000.f;
+
+    // Seconds the flash takes to fade out
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Weapon")
+    float MuzzleFlashTime = 0.12f;
+
+    float MuzzleFlashAlpha = 0.f;
 
     UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Camera")
     float ThirdPersonPitch = -12.f;

@@ -26,6 +26,15 @@ struct FVehicleInput
 
     UPROPERTY(BlueprintReadWrite, Category = "Input")
     bool bBrake = false;
+
+    // Input from the network or the AI is not trusted, keep the axes in -1..1
+    static FVehicleInput Clamped(const FVehicleInput& In)
+    {
+        FVehicleInput Out = In;
+        Out.Throttle = FMath::Clamp(In.Throttle, -1.f, 1.f);
+        Out.Steering = FMath::Clamp(In.Steering, -1.f, 1.f);
+        return Out;
+    }
 };
 
 // All forces are in Unreal units (kg * cm/s^2), distances in cm.
@@ -36,15 +45,17 @@ struct FVehiclePhysicsConfig
 
     FVehiclePhysicsConfig()
     {
-        // Three points per track side. They are ray start points in actor space,
-        // a bit above the bottom of the collision box.
+        // Four points per track. They are ray start points in actor space,
+        // inside the collision box so they never start below the ground.
         SuspensionPoints = {
-            FVector( 150.f,  90.f, -50.f),
-            FVector(   0.f,  90.f, -50.f),
-            FVector(-150.f,  90.f, -50.f),
-            FVector( 150.f, -90.f, -50.f),
-            FVector(   0.f, -90.f, -50.f),
-            FVector(-150.f, -90.f, -50.f)
+            FVector( 300.f,  180.f, -30.f),
+            FVector( 100.f,  180.f, -30.f),
+            FVector(-100.f,  180.f, -30.f),
+            FVector(-300.f,  180.f, -30.f),
+            FVector( 300.f, -180.f, -30.f),
+            FVector( 100.f, -180.f, -30.f),
+            FVector(-100.f, -180.f, -30.f),
+            FVector(-300.f, -180.f, -30.f)
         };
     }
 
@@ -65,14 +76,16 @@ struct FVehiclePhysicsConfig
     TArray<FVector> SuspensionPoints;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Suspension")
-    float SuspensionRestLength = 30.f;
+    float SuspensionRestLength = 60.f;
 
-    // Spring force per cm of compression, per point
+    // Spring force per cm of compression, per point.
+    // With 8 points and 15 t the springs sit about 20 cm compressed.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Suspension")
-    float SuspensionStiffness = 250000.f;
+    float SuspensionStiffness = 90000.f;
 
+    // Around half of critical damping, soaks up bumps without wobbling
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Suspension")
-    float SuspensionDamping = 30000.f;
+    float SuspensionDamping = 13000.f;
 
     // Engine torque turned into force at the tracks. It drops linearly to zero at max speed.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Engine")

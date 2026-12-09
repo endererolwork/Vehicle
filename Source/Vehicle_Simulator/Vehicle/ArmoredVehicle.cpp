@@ -2,13 +2,16 @@
 
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/World.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
 
+#include "FireCameraShake.h"
 #include "GunnerPawn.h"
 #include "TurretComponent.h"
 #include "VehiclePhysicsComponent.h"
@@ -20,37 +23,60 @@ AArmoredVehicle::AArmoredVehicle()
     PrimaryActorTick.bCanEverTick = true;
     bReplicates = true;
     SetReplicatingMovement(true);
-    NetCullDistanceSquared = FMath::Square(50000.f);
+    // The proving ground is about 1.2 km wide, keep tanks visible across it
+    NetCullDistanceSquared = FMath::Square(200000.f);
     AutoPossessAI = EAutoPossessAI::Disabled;
 
+    // Box covers the lower hull. The springs hold it about 25 cm above the ground.
     CollisionBox = CreateDefaultSubobject<UBoxComponent>(TEXT("CollisionBox"));
     SetRootComponent(CollisionBox);
-    CollisionBox->SetBoxExtent(FVector(200.f, 100.f, 60.f));
+    CollisionBox->SetBoxExtent(FVector(420.f, 230.f, 45.f));
     CollisionBox->SetSimulatePhysics(true);
     CollisionBox->SetCollisionProfileName(UCollisionProfile::PhysicsActor_ProfileName);
 
+    // Physics only uses the box. Meshes stay query only so shells can still hit the turret.
+    // All tank meshes face +Y, so they get a -90 yaw to match the actor forward (+X).
+    const FRotator MeshToForward(0.f, -90.f, 0.f);
+
     BodyMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BodyMesh"));
     BodyMesh->SetupAttachment(CollisionBox);
-    // Physics only uses the box. Meshes stay query only so shells can still hit the turret.
     BodyMesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-    // The tank mesh faces +Y, rotate it to match the actor forward (+X)
-    BodyMesh->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
+    // Track bottoms (mesh z = 0) end up on the ground at rest
+    BodyMesh->SetRelativeLocation(FVector(0.f, 0.f, -70.f));
+    BodyMesh->SetRelativeRotation(MeshToForward);
+
+    TurretPivot = CreateDefaultSubobject<USceneComponent>(TEXT("TurretPivot"));
+    TurretPivot->SetupAttachment(CollisionBox);
+    TurretPivot->SetRelativeLocation(FVector(0.f, 0.f, 60.f));
 
     TurretMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("TurretMesh"));
-    TurretMesh->SetupAttachment(BodyMesh);
+    TurretMesh->SetupAttachment(TurretPivot);
     TurretMesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-    TurretMesh->SetRelativeLocation(FVector(0.f, 0.f, 60.f));
+    TurretMesh->SetRelativeRotation(MeshToForward);
+
+    // Gun trunnion, the barrel pitches around this point
+    BarrelPivot = CreateDefaultSubobject<USceneComponent>(TEXT("BarrelPivot"));
+    BarrelPivot->SetupAttachment(TurretPivot);
+    BarrelPivot->SetRelativeLocation(FVector(170.f, 0.f, 40.f));
 
     BarrelMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BarrelMesh"));
-    BarrelMesh->SetupAttachment(TurretMesh);
+    BarrelMesh->SetupAttachment(BarrelPivot);
     BarrelMesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-    BarrelMesh->SetRelativeLocation(FVector(200.f, 0.f, 0.f));
+    BarrelMesh->SetRelativeRotation(MeshToForward);
+
+    MuzzleFlash = CreateDefaultSubobject<UPointLightComponent>(TEXT("MuzzleFlash"));
+    MuzzleFlash->SetupAttachment(BarrelPivot);
+    MuzzleFlash->SetRelativeLocation(FVector(MuzzleOffset + 40.f, 0.f, 0.f));
+    MuzzleFlash->SetIntensity(0.f);
+    MuzzleFlash->SetAttenuationRadius(2000.f);
+    MuzzleFlash->SetLightColor(FLinearColor(1.f, 0.6f, 0.25f));
+    MuzzleFlash->SetCastShadows(false);
 
     // Third person camera follows the gun, not the mouse. UpdateCameraBoom sets the rotation.
     SpringArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("SpringArm"));
     SpringArm->SetupAttachment(CollisionBox);
-    SpringArm->SetRelativeLocation(FVector(0.f, 0.f, 150.f));
-    SpringArm->TargetArmLength = 900.f;
+    SpringArm->SetRelativeLocation(FVector(0.f, 0.f, 250.f));
+    SpringArm->TargetArmLength = 1300.f;
     SpringArm->bUsePawnControlRotation = false;
     SpringArm->SetUsingAbsoluteRotation(true);
     SpringArm->bEnableCameraLag = true;
@@ -61,9 +87,10 @@ AArmoredVehicle::AArmoredVehicle()
     ThirdPersonCamera->SetupAttachment(SpringArm);
     ThirdPersonCamera->SetAutoActivate(true);
 
+    // Sits right at the muzzle so the crosshair is exactly where the shell leaves
     SightCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("SightCamera"));
-    SightCamera->SetupAttachment(BarrelMesh);
-    SightCamera->SetRelativeLocation(FVector(100.f, 0.f, 0.f));
+    SightCamera->SetupAttachment(BarrelPivot);
+    SightCamera->SetRelativeLocation(FVector(MuzzleOffset - 10.f, 0.f, 0.f));
     SightCamera->SetAutoActivate(false);
     SightCamera->SetFieldOfView(40.f);
 
@@ -72,6 +99,7 @@ AArmoredVehicle::AArmoredVehicle()
     WeaponComponent = CreateDefaultSubobject<UWeaponComponent>(TEXT("WeaponComponent"));
 
     GunnerSeatClass = AGunnerPawn::StaticClass();
+    FireCameraShake = UFireCameraShake::StaticClass();
 }
 
 void AArmoredVehicle::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -86,7 +114,8 @@ void AArmoredVehicle::BeginPlay()
 {
     Super::BeginPlay();
 
-    TurretComponent->Initialize(TurretMesh, BarrelMesh);
+    TurretComponent->Initialize(TurretPivot, BarrelPivot);
+    WeaponComponent->OnWeaponFired.AddDynamic(this, &AArmoredVehicle::HandleWeaponFired);
 
     // Older blueprint versions overrode these, make sure the boom follows the gun
     SpringArm->bUsePawnControlRotation = false;
@@ -146,14 +175,13 @@ void AArmoredVehicle::Tick(float DeltaTime)
     if (GetNetMode() != NM_DedicatedServer)
     {
         UpdateCameraBoom();
+        UpdateMuzzleFlash(DeltaTime);
     }
 }
 
 void AArmoredVehicle::SetDriveInput(const FVehicleInput& NewInput)
 {
-    DriveInput.Throttle = FMath::Clamp(NewInput.Throttle, -1.f, 1.f);
-    DriveInput.Steering = FMath::Clamp(NewInput.Steering, -1.f, 1.f);
-    DriveInput.bBrake = NewInput.bBrake;
+    DriveInput = FVehicleInput::Clamped(NewInput);
 }
 
 void AArmoredVehicle::Server_SetDriveInput_Implementation(const FVehicleInput& NewInput)
@@ -191,12 +219,40 @@ bool AArmoredVehicle::FireWeapon()
 
 FVector AArmoredVehicle::GetMuzzleLocation() const
 {
-    return BarrelMesh->GetComponentLocation() + GetMuzzleDirection() * MuzzleOffset;
+    return BarrelPivot->GetComponentLocation() + GetMuzzleDirection() * MuzzleOffset;
 }
 
 FVector AArmoredVehicle::GetMuzzleDirection() const
 {
-    return BarrelMesh->GetForwardVector();
+    return BarrelPivot->GetForwardVector();
+}
+
+void AArmoredVehicle::HandleWeaponFired(FVector MuzzleLocation, FVector Direction)
+{
+    if (GetNetMode() == NM_DedicatedServer)
+    {
+        return;
+    }
+
+    MuzzleFlashAlpha = 1.f;
+
+    // Full shake for the crew, less for players standing nearby
+    if (FireCameraShake)
+    {
+        UGameplayStatics::PlayWorldCameraShake(this, FireCameraShake, MuzzleLocation,
+            0.f, FireShakeRadius, 1.f);
+    }
+}
+
+void AArmoredVehicle::UpdateMuzzleFlash(float DeltaTime)
+{
+    if (MuzzleFlashAlpha <= 0.f)
+    {
+        return;
+    }
+
+    MuzzleFlashAlpha = FMath::Max(MuzzleFlashAlpha - DeltaTime / MuzzleFlashTime, 0.f);
+    MuzzleFlash->SetIntensity(MuzzleFlashIntensity * MuzzleFlashAlpha);
 }
 
 float AArmoredVehicle::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,

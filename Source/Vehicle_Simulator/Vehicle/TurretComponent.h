@@ -23,7 +23,7 @@ public:
 
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
-    void Initialize(USceneComponent* InTurretMesh, USceneComponent* InBarrelMesh);
+    void Initialize(USceneComponent* InTurretPivot, USceneComponent* InBarrelPivot);
 
     // Server only. Yaw is relative to the hull, pitch is barrel elevation.
     void SetTargetRotation(const FRotator& NewTarget);
@@ -38,7 +38,7 @@ public:
     float ClampPitch(float Pitch) const;
 
 private:
-    void ApplyToMeshes();
+    void ApplyToPivots();
 
     UPROPERTY(Replicated)
     FRotator TurretRotation = FRotator::ZeroRotator;
@@ -46,7 +46,7 @@ private:
     // Where the turret is trying to go (server)
     FRotator TargetRotation = FRotator::ZeroRotator;
 
-    // What the meshes show. Same as TurretRotation on the server,
+    // What the pivots show. Same as TurretRotation on the server,
     // interpolated on clients.
     FRotator VisualRotation = FRotator::ZeroRotator;
 
@@ -68,8 +68,8 @@ private:
     float ClientSmoothingSpeed = 15.f;
 
     UPROPERTY()
-    TObjectPtr<USceneComponent> TurretMesh;
+    TObjectPtr<USceneComponent> TurretPivot;
 
     UPROPERTY()
-    TObjectPtr<USceneComponent> BarrelMesh;
+    TObjectPtr<USceneComponent> BarrelPivot;
 };

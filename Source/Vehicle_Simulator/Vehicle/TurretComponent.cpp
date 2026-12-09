@@ -17,10 +17,10 @@ void UTurretComponent::GetLifetimeReplicatedProps(
     DOREPLIFETIME(UTurretComponent, TurretRotation);
 }
 
-void UTurretComponent::Initialize(USceneComponent* InTurretMesh, USceneComponent* InBarrelMesh)
+void UTurretComponent::Initialize(USceneComponent* InTurretPivot, USceneComponent* InBarrelPivot)
 {
-    TurretMesh = InTurretMesh;
-    BarrelMesh = InBarrelMesh;
+    TurretPivot = InTurretPivot;
+    BarrelPivot = InBarrelPivot;
 }
 
 void UTurretComponent::SetTargetRotation(const FRotator& NewTarget)
@@ -31,13 +31,13 @@ void UTurretComponent::SetTargetRotation(const FRotator& NewTarget)
 
 void UTurretComponent::AimAtLocation(const FVector& WorldLocation)
 {
-    if (!BarrelMesh)
+    if (!BarrelPivot)
     {
         return;
     }
 
-    const FRotator CurrentAim = BarrelMesh->GetForwardVector().Rotation();
-    const FRotator WantedAim = (WorldLocation - BarrelMesh->GetComponentLocation()).Rotation();
+    const FRotator CurrentAim = BarrelPivot->GetForwardVector().Rotation();
+    const FRotator WantedAim = (WorldLocation - BarrelPivot->GetComponentLocation()).Rotation();
 
     FRotator NewTarget = TurretRotation;
     NewTarget.Yaw += FMath::FindDeltaAngleDegrees(CurrentAim.Yaw, WantedAim.Yaw);
@@ -68,17 +68,17 @@ void UTurretComponent::TickComponent(float DeltaTime, ELevelTick TickType,
         VisualRotation = FMath::RInterpTo(VisualRotation, TurretRotation, DeltaTime, ClientSmoothingSpeed);
     }
 
-    ApplyToMeshes();
+    ApplyToPivots();
 }
 
-void UTurretComponent::ApplyToMeshes()
+void UTurretComponent::ApplyToPivots()
 {
-    if (TurretMesh)
+    if (TurretPivot)
     {
-        TurretMesh->SetRelativeRotation(FRotator(0.f, VisualRotation.Yaw, 0.f));
+        TurretPivot->SetRelativeRotation(FRotator(0.f, VisualRotation.Yaw, 0.f));
     }
-    if (BarrelMesh)
+    if (BarrelPivot)
     {
-        BarrelMesh->SetRelativeRotation(FRotator(VisualRotation.Pitch, 0.f, 0.f));
+        BarrelPivot->SetRelativeRotation(FRotator(VisualRotation.Pitch, 0.f, 0.f));
     }
 }
