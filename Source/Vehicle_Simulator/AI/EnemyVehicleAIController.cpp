@@ -146,24 +146,13 @@ void AEnemyVehicleAIController::UpdateAttack(AArmoredVehicle* Target)
         StopVehicle();
     }
 
-    // Shell drops 0.5 * g * t^2 on the way, aim that much higher
-    FVector AimPoint = TargetLocation + FVector(0.f, 0.f, AimHeightOffset);
-    UWeaponComponent* Weapon = ControlledVehicle->GetWeapon();
-    const float ShellSpeed = Weapon ? Weapon->GetProjectileSpeed() : 0.f;
-    if (ShellSpeed > 0.f)
-    {
-        const float FlightTime = Distance / ShellSpeed;
-        AimPoint.Z += 0.5f * FMath::Abs(GetWorld()->GetGravityZ()) * FlightTime * FlightTime;
-    }
-
+    const FVector AimPoint = GetAimPoint(TargetLocation, Distance);
     if (UTurretComponent* Turret = ControlledVehicle->GetTurret())
     {
         Turret->AimAtLocation(AimPoint);
     }
 
-    const FVector WantedDirection = (AimPoint - ControlledVehicle->GetMuzzleLocation()).GetSafeNormal();
-    const float Dot = FVector::DotProduct(WantedDirection, ControlledVehicle->GetMuzzleDirection());
-    const float AimError = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Dot, -1.f, 1.f)));
+    const float AimError = GetAimError(AimPoint);
 
     const float Now = GetWorld()->GetTimeSeconds();
     if (AimError <= AimTolerance && Now >= NextShotTime)
@@ -174,6 +163,29 @@ void AEnemyVehicleAIController::UpdateAttack(AArmoredVehicle* Target)
             NextShotTime = Now + FMath::FRandRange(ShotDelayRange.X, ShotDelayRange.Y);
         }
     }
+}
+
+FVector AEnemyVehicleAIController::GetAimPoint(const FVector& TargetLocation, float Distance) const
+{
+    FVector AimPoint = TargetLocation + FVector(0.f, 0.f, AimHeightOffset);
+
+    // Shell drops 0.5 * g * t^2 on the way, aim that much higher
+    const UWeaponComponent* Weapon = ControlledVehicle->GetWeapon();
+    const float ShellSpeed = Weapon ? Weapon->GetProjectileSpeed() : 0.f;
+    if (ShellSpeed > 0.f)
+    {
+        const float FlightTime = Distance / ShellSpeed;
+        AimPoint.Z += 0.5f * FMath::Abs(GetWorld()->GetGravityZ()) * FlightTime * FlightTime;
+    }
+    return AimPoint;
+}
+
+float AEnemyVehicleAIController::GetAimError(const FVector& AimPoint) const
+{
+    // Angle in degrees between where the barrel points and where it should point
+    const FVector WantedDirection = (AimPoint - ControlledVehicle->GetMuzzleLocation()).GetSafeNormal();
+    const float Dot = FVector::DotProduct(WantedDirection, ControlledVehicle->GetMuzzleDirection());
+    return FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Dot, -1.f, 1.f)));
 }
 
 void AEnemyVehicleAIController::DriveTowards(const FVector& Destination, float MaxThrottle)

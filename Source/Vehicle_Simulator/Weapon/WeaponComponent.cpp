@@ -40,7 +40,8 @@ bool UWeaponComponent::TryFire(const FVector& MuzzleLocation, const FVector& Dir
         return false;
     }
 
-    const float Now = GetWorld()->GetTimeSeconds();
+    // Same clock the clients use for the reload bar
+    const float Now = GetServerTime();
     if (Now < NextFireTime)
     {
         return false;

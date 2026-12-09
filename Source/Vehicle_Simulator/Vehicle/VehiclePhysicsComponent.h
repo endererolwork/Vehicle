@@ -42,6 +42,9 @@ private:
 
     float GetGroundContactRatio() const;
 
+    // Ground friction times how much of the track touches the ground, 0..1
+    float GetGripScale() const;
+
     UPROPERTY(EditAnywhere, Category = "Physics")
     FVehiclePhysicsConfig Config;
 

@@ -32,7 +32,7 @@ public:
 
     float GetProjectileSpeed() const;
 
-    // Fired on every machine, hook muzzle flash / sound here in blueprint
+    // Fired on every machine, the vehicle plays its effects from here
     UPROPERTY(BlueprintAssignable, Category = "Weapon")
     FOnWeaponFired OnWeaponFired;
 

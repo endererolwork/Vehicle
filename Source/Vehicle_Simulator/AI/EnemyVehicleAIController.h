@@ -31,6 +31,10 @@ private:
     void UpdatePatrol();
     void UpdateAttack(AArmoredVehicle* Target);
 
+    // Where to point the gun so the shell drops onto the target
+    FVector GetAimPoint(const FVector& TargetLocation, float Distance) const;
+    float GetAimError(const FVector& AimPoint) const;
+
     AArmoredVehicle* FindTarget() const;
     bool HasLineOfSight(const AArmoredVehicle* Target) const;
 

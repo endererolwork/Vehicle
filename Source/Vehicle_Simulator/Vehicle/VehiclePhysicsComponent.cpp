@@ -112,6 +112,11 @@ float UVehiclePhysicsComponent::GetGroundContactRatio() const
     return PointCount > 0 ? static_cast<float>(GroundedPoints) / PointCount : 0.f;
 }
 
+float UVehiclePhysicsComponent::GetGripScale() const
+{
+    return FMath::Clamp(GroundFriction, 0.1f, 1.f) * GetGroundContactRatio();
+}
+
 void UVehiclePhysicsComponent::ApplyDrive(float DeltaTime)
 {
     const FVector Forward = Body->GetForwardVector();
@@ -119,7 +124,7 @@ void UVehiclePhysicsComponent::ApplyDrive(float DeltaTime)
 
     // Grip depends on the surface (physical material friction) and on how
     // much of the track is on the ground.
-    const float Traction = FMath::Clamp(GroundFriction, 0.1f, 1.f) * GetGroundContactRatio();
+    const float Traction = GetGripScale();
 
     const bool bHasThrottle = !FMath::IsNearlyZero(CurrentInput.Throttle);
 
@@ -158,7 +163,7 @@ void UVehiclePhysicsComponent::ApplyLateralGrip()
     // every frame, less on slippery ground.
     const FVector Right = Body->GetRightVector();
     const float SideSpeed = FVector::DotProduct(Body->GetPhysicsLinearVelocity(), Right);
-    const float Grip = Config.LateralGrip * FMath::Clamp(GroundFriction, 0.1f, 1.f) * GetGroundContactRatio();
+    const float Grip = Config.LateralGrip * GetGripScale();
 
     Body->AddForce(-Right * SideSpeed * Grip * Body->GetMass());
 }
