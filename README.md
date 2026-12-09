@@ -72,7 +72,22 @@ Mermiler saniyede 220 metreyle ve tam yerçekimiyle uçuyor ve burunları hız y
 
 Atış anında namlu ucunda kısa bir ışık parlıyor ve yakındaki oyuncuların kamerası sarsılıyor (`UFireCameraShake`). Mürettebat tam sarsıntıyı alıyor, uzaklaştıkça azalıyor.
 
-Can sıfırlanınca araç kullanılamaz hale geliyor ve 8 saniye sonra doğduğu yerde tamir edilmiş olarak geri geliyor. Blueprint'teki `OnWrecked` event'ine duman ve ateş efekti bağlanabilir.
+Can sıfırlanınca araç kullanılamaz hale geliyor ve 8 saniye sonra doğduğu yerde tamir edilmiş olarak geri geliyor.
+
+### Efektler
+
+`Content/FX` altında Niagara efektleri var:
+
+- `NS_MuzzleBlast`: atışta namlu ucunda ateş ve duman.
+- `NS_ShellImpact`: merminin yere çarptığı yerde toz patlaması.
+- `NS_TankHit`: tanka isabet ve tank yanınca çıkan patlama.
+- `NS_Ricochet`: mermi tanktan sekince birkaç kıvılcım.
+- `NS_TrackDust`: tank 150 cm/s üstünde giderken paletlerin arkasından toz.
+- `NS_WreckFire` ve `NS_WreckSmoke`: yanan tankın üstünde ateş ve duman, tamir edilince kapanıyor.
+
+Efektleri C++ oynatıyor, hangi efektin kullanılacağı `BP_ArmoredVehicle` ve `ACannonShell` blueprint'lerinde seçiliyor. Efektler sadece görsel, dedicated server'da oynatılmıyor. İsabet efektini her makine kendi mermisinin çarpmasıyla oynatıyor. Server mermiyi hemen silmiyor, gizleyip bir saniye sonra siliyor, böylece client'lar da kendi isabetlerini görüyor.
+
+Efektler motorla gelen Starter Content'teki Cascade efektlerinden (P_Explosion, P_Fire, P_Smoke, P_Sparks) Epic'in Cascade to Niagara Converter plugin'i ile çevrildi. Çevirirken boyutları tanka göre büyütüldü ve renkleri biraz toprak tonuna çekildi. Plugin sadece çeviri için açıldı, projede açık değil. Kullandıkları materyal ve texture'lar `Content/FX/Materials` ve `Content/FX/Textures` altında.
 
 ### Düşman AI
 
@@ -106,4 +121,4 @@ UnrealEditor-Cmd.exe Vehicle_Simulator.uproject -ExecCmds="Automation RunTests V
 
 - AI navmesh kullanmıyor, engellerin etrafından dolaşamıyor.
 - Client tarafında atış ve kule için prediction yok, yüksek ping'de gecikme hissedilir.
-- Projede hazır Niagara efekti olmadığı için namlu ateşi bir ışık parlaması, mermi isabetinde de görsel efekt yok. `OnWeaponFired` ve `OnWrecked` event'lerine blueprint'ten efekt bağlanabilir.
+- Efektlerin sesi yok.
