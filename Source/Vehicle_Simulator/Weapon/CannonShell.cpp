@@ -27,44 +27,32 @@ float ACannonShell::GetAngleDamageScale(float ImpactAngle, float RicochetAngle, 
         FVector2f(0.f, RicochetAngle), FVector2f(1.f, MinScale), ImpactAngle);
 }
 
-void ACannonShell::HandleImpact(const FHitResult& Hit)
+float ACannonShell::GetDamageScale(const FHitResult& Hit) const
 {
     // Shell flies nose first (rotation follows velocity), so forward is the flight direction
     const float ImpactAngle = GetImpactAngle(GetActorForwardVector(), Hit.ImpactNormal);
-    const float AngleScale = GetAngleDamageScale(ImpactAngle, RicochetAngle, MinAngleDamageScale);
+    return GetAngleDamageScale(ImpactAngle, RicochetAngle, MinAngleDamageScale);
+}
 
-    if (AngleScale <= 0.f)
+void ACannonShell::HandleImpact(const FHitResult& Hit)
+{
+    const float DamageScale = GetDamageScale(Hit);
+    if (DamageScale <= 0.f)
     {
-        UE_LOG(LogVehicleSim, Verbose, TEXT("Ricochet on %s (%.0f deg)"), *GetNameSafe(Hit.GetActor()), ImpactAngle);
+        UE_LOG(LogVehicleSim, Verbose, TEXT("Ricochet on %s"), *GetNameSafe(Hit.GetActor()));
         return;
     }
 
-    ApplyDamageTo(Hit, Damage * AngleScale);
+    ApplyDamageTo(Hit, Damage * DamageScale);
 }
 
-bool ACannonShell::IsRicochet(const FHitResult& Hit) const
-{
-    const float ImpactAngle = GetImpactAngle(GetActorForwardVector(), Hit.ImpactNormal);
-    return GetAngleDamageScale(ImpactAngle, RicochetAngle, MinAngleDamageScale) <= 0.f;
-}
-
-UNiagaraSystem* ACannonShell::GetImpactEffect(const FHitResult& Hit) const
+const FImpactCosmetics& ACannonShell::GetImpactCosmetics(const FHitResult& Hit) const
 {
     // Only armor makes the shell bounce, a shallow hit on dirt still digs in
-    if (RicochetEffect && Cast<APawn>(Hit.GetActor()) && IsRicochet(Hit))
+    if (Cast<APawn>(Hit.GetActor()) && GetDamageScale(Hit) <= 0.f)
     {
-        return RicochetEffect;
+        return Ricochet;
     }
 
-    return Super::GetImpactEffect(Hit);
-}
-
-USoundBase* ACannonShell::GetImpactSound(const FHitResult& Hit) const
-{
-    if (RicochetSound && Cast<APawn>(Hit.GetActor()) && IsRicochet(Hit))
-    {
-        return RicochetSound;
-    }
-
-    return Super::GetImpactSound(Hit);
+    return Super::GetImpactCosmetics(Hit);
 }

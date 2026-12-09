@@ -24,10 +24,10 @@ public:
 
 protected:
     virtual void HandleImpact(const FHitResult& Hit) override;
-    virtual UNiagaraSystem* GetImpactEffect(const FHitResult& Hit) const override;
-    virtual USoundBase* GetImpactSound(const FHitResult& Hit) const override;
+    virtual const FImpactCosmetics& GetImpactCosmetics(const FHitResult& Hit) const override;
 
-    bool IsRicochet(const FHitResult& Hit) const;
+    // 1 for a head-on hit, 0 for a ricochet
+    float GetDamageScale(const FHitResult& Hit) const;
 
     // Angle from the surface normal (0 = straight on) above which the shell ricochets
     UPROPERTY(EditDefaultsOnly, Category = "CannonShell")
@@ -37,10 +37,7 @@ protected:
     UPROPERTY(EditDefaultsOnly, Category = "CannonShell")
     float MinAngleDamageScale = 0.4f;
 
-    // A few sparks instead of the full hit effect when the shell bounces off
-    UPROPERTY(EditDefaultsOnly, Category = "CannonShell|Effects")
-    TObjectPtr<UNiagaraSystem> RicochetEffect;
-
-    UPROPERTY(EditDefaultsOnly, Category = "CannonShell|Sound")
-    TObjectPtr<USoundBase> RicochetSound;
+    // A few sparks and a whine instead of the full hit when the shell bounces off armor
+    UPROPERTY(EditDefaultsOnly, Category = "CannonShell|Cosmetics")
+    FImpactCosmetics Ricochet;
 };

@@ -9,6 +9,19 @@ class USoundBase;
 class UProjectileMovementComponent;
 class USphereComponent;
 
+// What a hit looks and sounds like. Either one can be left empty.
+USTRUCT()
+struct FImpactCosmetics
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, Category = "Impact")
+    TObjectPtr<UNiagaraSystem> Effect;
+
+    UPROPERTY(EditAnywhere, Category = "Impact")
+    TObjectPtr<USoundBase> Sound;
+};
+
 /**
  * Ballistic shell. Spawned on the server, clients run the same flight
  * locally from the replicated spawn transform and launch speed.
@@ -35,9 +48,8 @@ protected:
 
     void ApplyDamageTo(const FHitResult& Hit, float Amount);
 
-    // Every machine. Which effect to play for this hit, null for none.
-    virtual UNiagaraSystem* GetImpactEffect(const FHitResult& Hit) const;
-    virtual USoundBase* GetImpactSound(const FHitResult& Hit) const;
+    // Every machine. Which effect and sound to play for this hit.
+    virtual const FImpactCosmetics& GetImpactCosmetics(const FHitResult& Hit) const;
 
     UPROPERTY(VisibleAnywhere, Category = "Projectile")
     TObjectPtr<USphereComponent> CollisionSphere;
@@ -48,26 +60,20 @@ protected:
     UPROPERTY(EditDefaultsOnly, Category = "Projectile")
     float Damage = 50.f;
 
-    // Dirt and smoke when the shell hits the ground or a prop
-    UPROPERTY(EditDefaultsOnly, Category = "Projectile|Effects")
-    TObjectPtr<UNiagaraSystem> GroundImpactEffect;
+    // Shell hits the ground or a prop
+    UPROPERTY(EditDefaultsOnly, Category = "Projectile|Cosmetics")
+    FImpactCosmetics GroundImpact;
 
-    // Played when the shell hits a pawn, usually a tank
-    UPROPERTY(EditDefaultsOnly, Category = "Projectile|Effects")
-    TObjectPtr<UNiagaraSystem> VehicleImpactEffect;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Projectile|Sound")
-    TObjectPtr<USoundBase> GroundImpactSound;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Projectile|Sound")
-    TObjectPtr<USoundBase> VehicleImpactSound;
+    // Shell hits a pawn, usually a tank
+    UPROPERTY(EditDefaultsOnly, Category = "Projectile|Cosmetics")
+    FImpactCosmetics VehicleImpact;
 
 private:
     UFUNCTION()
     void OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor,
         UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit);
 
-    void PlayImpactEffect(const FHitResult& Hit);
+    void PlayImpactCosmetics(const FHitResult& Hit);
 
     // Stop and hide the shell after a hit. It is destroyed a bit later so
     // clients still get to see their own copy hit something.

@@ -77,7 +77,7 @@ void AProjectile::OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor,
     // Every machine flies its own copy, so every machine plays its own effect
     if (GetNetMode() != NM_DedicatedServer)
     {
-        PlayImpactEffect(Hit);
+        PlayImpactCosmetics(Hit);
     }
 
     if (HasAuthority())
@@ -93,38 +93,25 @@ void AProjectile::HandleImpact(const FHitResult& Hit)
     ApplyDamageTo(Hit, Damage);
 }
 
-UNiagaraSystem* AProjectile::GetImpactEffect(const FHitResult& Hit) const
+const FImpactCosmetics& AProjectile::GetImpactCosmetics(const FHitResult& Hit) const
 {
-    if (Cast<APawn>(Hit.GetActor()))
-    {
-        return VehicleImpactEffect;
-    }
-
-    return GroundImpactEffect;
+    return Cast<APawn>(Hit.GetActor()) ? VehicleImpact : GroundImpact;
 }
 
-USoundBase* AProjectile::GetImpactSound(const FHitResult& Hit) const
+void AProjectile::PlayImpactCosmetics(const FHitResult& Hit)
 {
-    if (Cast<APawn>(Hit.GetActor()))
-    {
-        return VehicleImpactSound;
-    }
+    const FImpactCosmetics& Impact = GetImpactCosmetics(Hit);
 
-    return GroundImpactSound;
-}
-
-void AProjectile::PlayImpactEffect(const FHitResult& Hit)
-{
-    if (UNiagaraSystem* Effect = GetImpactEffect(Hit))
+    if (Impact.Effect)
     {
         // Effects point up along their Z axis, line that up with the surface
         const FRotator Rotation = FRotationMatrix::MakeFromZ(Hit.ImpactNormal).Rotator();
-        UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Effect, Hit.ImpactPoint, Rotation);
+        UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Impact.Effect, Hit.ImpactPoint, Rotation);
     }
 
-    if (USoundBase* Sound = GetImpactSound(Hit))
+    if (Impact.Sound)
     {
-        UGameplayStatics::PlaySoundAtLocation(this, Sound, Hit.ImpactPoint);
+        UGameplayStatics::PlaySoundAtLocation(this, Impact.Sound, Hit.ImpactPoint);
     }
 }
 
