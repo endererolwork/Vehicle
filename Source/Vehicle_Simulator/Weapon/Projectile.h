@@ -48,5 +48,5 @@ private:
         UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit);
 
     UPROPERTY(Replicated)
-    float LaunchSpeed = 8000.f;
+    float LaunchSpeed = 22000.f;
 };

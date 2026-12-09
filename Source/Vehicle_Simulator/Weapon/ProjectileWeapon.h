@@ -21,5 +21,5 @@ protected:
 
     // cm/s
     UPROPERTY(EditDefaultsOnly, Category = "Weapon")
-    float MuzzleVelocity = 8000.f;
+    float MuzzleVelocity = 22000.f;
 };

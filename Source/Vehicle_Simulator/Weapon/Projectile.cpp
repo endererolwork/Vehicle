@@ -13,7 +13,7 @@ AProjectile::AProjectile()
     bReplicates = true;
     // Flight is simulated on each client, no need to send positions
     SetReplicatingMovement(false);
-    NetCullDistanceSquared = FMath::Square(50000.f);
+    NetCullDistanceSquared = FMath::Square(200000.f);
     InitialLifeSpan = 10.f;
 
     CollisionSphere = CreateDefaultSubobject<USphereComponent>(TEXT("CollisionSphere"));

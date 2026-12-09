@@ -16,6 +16,12 @@ class VEHICLE_SIMULATOR_API ACannonShell : public AProjectile
 public:
     ACannonShell();
 
+    // Angle between the flight path and the surface normal, in degrees
+    static float GetImpactAngle(const FVector& FlightDirection, const FVector& SurfaceNormal);
+
+    // 1 for a head-on hit, MinScale just before the ricochet angle, 0 above it
+    static float GetAngleDamageScale(float ImpactAngle, float RicochetAngle, float MinScale);
+
 protected:
     virtual void HandleImpact(const FHitResult& Hit) override;
 
