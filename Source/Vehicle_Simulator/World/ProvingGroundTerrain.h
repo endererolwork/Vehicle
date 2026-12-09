@@ -90,23 +90,23 @@ private:
     float CellSize = 300.f;
 
     UPROPERTY(EditAnywhere, Category = "Terrain|Noise")
-    float HillHeight = 1600.f;
+    float HillHeight = 1300.f;
 
     UPROPERTY(EditAnywhere, Category = "Terrain|Noise")
-    float HillScale = 38000.f;
+    float HillScale = 16000.f;
 
     UPROPERTY(EditAnywhere, Category = "Terrain|Noise")
-    float BumpHeight = 260.f;
+    float BumpHeight = 350.f;
 
     UPROPERTY(EditAnywhere, Category = "Terrain|Noise")
-    float BumpScale = 6500.f;
+    float BumpScale = 4500.f;
 
     // Small bumps you feel in the suspension
     UPROPERTY(EditAnywhere, Category = "Terrain|Noise")
-    float RoughHeight = 40.f;
+    float RoughHeight = 50.f;
 
     UPROPERTY(EditAnywhere, Category = "Terrain|Noise")
-    float RoughScale = 1400.f;
+    float RoughScale = 1200.f;
 
     // Ground around the origin is calmer so the tanks spawn on even ground
     UPROPERTY(EditAnywhere, Category = "Terrain|Noise")

@@ -93,8 +93,10 @@ float AProvingGroundTerrain::GetHeightAt(float X, float Y) const
     float Height = Noise;
 
     // Wall of hills around the edge
+    // Noise on the width so it doesn't look like a straight wall
     const float DistToEdge = GetHalfSize() - FMath::Max(FMath::Abs(X), FMath::Abs(Y));
-    const float Border = 1.f - Fade(0.f, BorderWidth, DistToEdge);
+    const float EdgeWidth = BorderWidth * (0.75f + 0.25f * FMath::PerlinNoise2D(P / 8000.f + Offset));
+    const float Border = 1.f - Fade(0.f, EdgeWidth, DistToEdge);
     Height += BorderHeight * Border * Border;
 
     for (const FTerrainFeature& Feature : Features)
