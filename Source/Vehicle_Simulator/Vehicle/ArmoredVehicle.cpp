@@ -8,15 +8,13 @@
 #include "Engine/CollisionProfile.h"
 #include "Engine/World.h"
 #include "GameFramework/SpringArmComponent.h"
-#include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 #include "NiagaraComponent.h"
-#include "NiagaraFunctionLibrary.h"
 #include "TimerManager.h"
 
-#include "FireCameraShake.h"
 #include "GunnerPawn.h"
 #include "TurretComponent.h"
+#include "VehicleCosmeticsComponent.h"
 #include "VehiclePhysicsComponent.h"
 #include "../Vehicle_Simulator.h"
 #include "../Weapon/WeaponComponent.h"
@@ -122,9 +120,9 @@ AArmoredVehicle::AArmoredVehicle()
     PhysicsComponent = CreateDefaultSubobject<UVehiclePhysicsComponent>(TEXT("PhysicsComponent"));
     TurretComponent = CreateDefaultSubobject<UTurretComponent>(TEXT("TurretComponent"));
     WeaponComponent = CreateDefaultSubobject<UWeaponComponent>(TEXT("WeaponComponent"));
+    CosmeticsComponent = CreateDefaultSubobject<UVehicleCosmeticsComponent>(TEXT("CosmeticsComponent"));
 
     GunnerSeatClass = AGunnerPawn::StaticClass();
-    FireCameraShake = UFireCameraShake::StaticClass();
 }
 
 void AArmoredVehicle::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -146,17 +144,7 @@ void AArmoredVehicle::BeginPlay()
     SpringArm->bUsePawnControlRotation = false;
     SpringArm->SetUsingAbsoluteRotation(true);
 
-    TrackDustLeft->SetAsset(TrackDustEffect);
-    TrackDustRight->SetAsset(TrackDustEffect);
-
-    if (GetNetMode() != NM_DedicatedServer)
-    {
-        EngineAudio->SetSound(EngineSound);
-        TrackAudio->SetSound(TrackSound);
-        TrackAudio->SetVolumeMultiplier(0.f);
-        EngineAudio->Play();
-        TrackAudio->Play();
-    }
+    CosmeticsComponent->Initialize(MuzzleFlash, TrackDustLeft, TrackDustRight, EngineAudio, TrackAudio, TurretPivot);
 
     if (HasAuthority())
     {
@@ -212,9 +200,6 @@ void AArmoredVehicle::Tick(float DeltaTime)
     if (GetNetMode() != NM_DedicatedServer)
     {
         UpdateCameraBoom();
-        UpdateMuzzleFlash(DeltaTime);
-        UpdateTrackDust();
-        UpdateEngineSound(DeltaTime);
     }
 }
 
@@ -268,91 +253,7 @@ FVector AArmoredVehicle::GetMuzzleDirection() const
 
 void AArmoredVehicle::HandleWeaponFired(FVector MuzzleLocation, FVector Direction)
 {
-    if (GetNetMode() == NM_DedicatedServer)
-    {
-        return;
-    }
-
-    MuzzleFlashAlpha = 1.f;
-
-    if (FireSound)
-    {
-        UGameplayStatics::PlaySoundAtLocation(this, FireSound, MuzzleLocation);
-    }
-
-    if (MuzzleEffect)
-    {
-        // Effect blasts along its Z axis, point that down the barrel
-        const FRotator Rotation = FRotationMatrix::MakeFromZ(Direction).Rotator();
-        UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, MuzzleEffect, MuzzleLocation, Rotation);
-    }
-
-    // Full shake for the crew, less for players standing nearby
-    if (FireCameraShake)
-    {
-        UGameplayStatics::PlayWorldCameraShake(this, FireCameraShake, MuzzleLocation,
-            0.f, FireShakeRadius, 1.f);
-    }
-}
-
-void AArmoredVehicle::UpdateMuzzleFlash(float DeltaTime)
-{
-    if (MuzzleFlashAlpha <= 0.f)
-    {
-        return;
-    }
-
-    MuzzleFlashAlpha = FMath::Max(MuzzleFlashAlpha - DeltaTime / MuzzleFlashTime, 0.f);
-    MuzzleFlash->SetIntensity(MuzzleFlashIntensity * MuzzleFlashAlpha);
-}
-
-void AArmoredVehicle::UpdateTrackDust()
-{
-    if (!TrackDustEffect)
-    {
-        return;
-    }
-
-    const float Speed = GetVelocity().Size();
-    const bool bDusty = IsAlive() && PhysicsComponent->IsGrounded() && Speed > TrackDustMinSpeed;
-
-    for (UNiagaraComponent* Dust : { TrackDustLeft.Get(), TrackDustRight.Get() })
-    {
-        if (bDusty)
-        {
-            if (!Dust->IsActive())
-            {
-                Dust->Activate();
-            }
-        }
-        else if (Dust->IsActive())
-        {
-            // Deactivate lets the dust that is already in the air fade out
-            Dust->Deactivate();
-        }
-    }
-}
-
-void AArmoredVehicle::UpdateEngineSound(float DeltaTime)
-{
-    if (!IsAlive())
-    {
-        return;
-    }
-
-    const float SpeedAlpha = FMath::Clamp(GetVelocity().Size() / SoundFullSpeed, 0.f, 1.f);
-
-    // Throttle revs the engine a bit even before the tank starts moving
-    const float TargetLoad = FMath::Max(SpeedAlpha, FMath::Abs(DriveInput.Throttle) * 0.5f);
-    EngineLoad = FMath::FInterpTo(EngineLoad, TargetLoad, DeltaTime, 2.f);
-    EngineAudio->SetVolumeMultiplier(FMath::Lerp(EngineIdleVolume, EngineMaxVolume, EngineLoad));
-    EngineAudio->SetPitchMultiplier(FMath::Lerp(EngineIdlePitch, EngineMaxPitch, EngineLoad));
-
-    // Tracks are quiet while standing still or in the air
-    const float TargetTrack = PhysicsComponent->IsGrounded() ? SpeedAlpha : 0.f;
-    TrackLevel = FMath::FInterpTo(TrackLevel, TargetTrack, DeltaTime, 4.f);
-    TrackAudio->SetVolumeMultiplier(TrackMaxVolume * TrackLevel);
-    TrackAudio->SetPitchMultiplier(FMath::Lerp(TrackMinPitch, TrackMaxPitch, TrackLevel));
+    CosmeticsComponent->PlayFireEffects(MuzzleLocation, Direction);
 }
 
 float AArmoredVehicle::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
@@ -386,13 +287,17 @@ void AArmoredVehicle::OnRep_Health(float OldHealth)
     else if (OldHealth <= 0.f && Health > 0.f)
     {
         // Back from a respawn
-        StopWreckEffects();
+        CosmeticsComponent->StopWreckEffects();
+    }
+    else if (Health > 0.f && Health < OldHealth)
+    {
+        CosmeticsComponent->PlayHitEffects();
     }
 }
 
 void AArmoredVehicle::HandleWrecked()
 {
-    StartWreckEffects();
+    CosmeticsComponent->StartWreckEffects();
     OnWrecked();
 
     if (HasAuthority())
@@ -411,79 +316,6 @@ void AArmoredVehicle::Respawn()
     const float OldHealth = Health;
     Health = MaxHealth;
     OnRep_Health(OldHealth);
-}
-
-void AArmoredVehicle::StartWreckEffects()
-{
-    if (GetNetMode() == NM_DedicatedServer)
-    {
-        return;
-    }
-
-    if (WreckExplosionEffect)
-    {
-        UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, WreckExplosionEffect, GetActorLocation());
-    }
-
-    if (WreckExplosionSound)
-    {
-        UGameplayStatics::PlaySoundAtLocation(this, WreckExplosionSound, GetActorLocation());
-    }
-
-    if (WreckFireSound)
-    {
-        WreckFireAudio = UGameplayStatics::SpawnSoundAttached(WreckFireSound, TurretPivot);
-    }
-
-    // Engine dies with the tank
-    EngineAudio->FadeOut(0.5f, 0.f);
-    TrackAudio->FadeOut(0.5f, 0.f);
-    EngineLoad = 0.f;
-    TrackLevel = 0.f;
-
-    // Attached to the turret ring so they follow the wreck if it slides down a hill
-    for (UNiagaraSystem* Effect : { WreckFireEffect.Get(), WreckSmokeEffect.Get() })
-    {
-        if (!Effect)
-        {
-            continue;
-        }
-
-        UNiagaraComponent* Component = UNiagaraFunctionLibrary::SpawnSystemAttached(Effect, TurretPivot, NAME_None,
-            FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, false);
-        if (Component)
-        {
-            // World rotation so smoke and fire rise straight up even if the hull is tilted
-            Component->SetUsingAbsoluteRotation(true);
-            Component->SetWorldRotation(FRotator::ZeroRotator);
-            WreckEffects.Add(Component);
-        }
-    }
-}
-
-void AArmoredVehicle::StopWreckEffects()
-{
-    for (UNiagaraComponent* Component : WreckEffects)
-    {
-        if (Component)
-        {
-            Component->DestroyComponent();
-        }
-    }
-    WreckEffects.Reset();
-
-    if (WreckFireAudio)
-    {
-        WreckFireAudio->Stop();
-        WreckFireAudio = nullptr;
-    }
-
-    if (GetNetMode() != NM_DedicatedServer)
-    {
-        TrackAudio->SetVolumeMultiplier(0.f);
-        EngineAudio->FadeIn(1.f);
-        TrackAudio->Play();
-    }
 }
 
 void AArmoredVehicle::ToggleCamera()

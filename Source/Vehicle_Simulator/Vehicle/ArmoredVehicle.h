@@ -11,14 +11,12 @@ class AGunnerPawn;
 class UAudioComponent;
 class UBoxComponent;
 class UCameraComponent;
-class UCameraShakeBase;
 class UNiagaraComponent;
-class UNiagaraSystem;
 class UPointLightComponent;
-class USoundBase;
 class USpringArmComponent;
 class UStaticMeshComponent;
 class UTurretComponent;
+class UVehicleCosmeticsComponent;
 class UVehiclePhysicsComponent;
 class UWeaponComponent;
 
@@ -90,7 +88,7 @@ protected:
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-    // Called on every machine when health reaches zero. Fire, smoke etc. go here.
+    // Called on every machine when health reaches zero, for extra blueprint reactions
     UFUNCTION(BlueprintImplementableEvent, Category = "Vehicle")
     void OnWrecked();
 
@@ -107,15 +105,8 @@ private:
 
     void SpawnGunnerSeat();
     void UpdateCameraBoom();
-    void UpdateMuzzleFlash(float DeltaTime);
-    void UpdateTrackDust();
-    void UpdateEngineSound(float DeltaTime);
     void HandleWrecked();
     void Respawn();
-
-    // Cosmetic only, every machine except a dedicated server
-    void StartWreckEffects();
-    void StopWreckEffects();
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mesh", meta = (AllowPrivateAccess = "true"))
     TObjectPtr<UStaticMeshComponent> BodyMesh;
@@ -140,6 +131,8 @@ private:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
     TObjectPtr<UBoxComponent> CollisionBox;
 
+    // Effect and sound components. They live here so they are placed on the hull,
+    // the cosmetics component decides when they play.
     // Dust behind each track, turned on while driving
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
     TObjectPtr<UNiagaraComponent> TrackDustLeft;
@@ -172,6 +165,9 @@ private:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
     TObjectPtr<UWeaponComponent> WeaponComponent;
 
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
+    TObjectPtr<UVehicleCosmeticsComponent> CosmeticsComponent;
+
     UPROPERTY(EditDefaultsOnly, Category = "Vehicle")
     TSubclassOf<AGunnerPawn> GunnerSeatClass;
 
@@ -189,95 +185,6 @@ private:
     // Kick back on the hull when the cannon fires (kg * cm/s)
     UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Weapon")
     float RecoilImpulse = 1200000.f;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Weapon")
-    TSubclassOf<UCameraShakeBase> FireCameraShake;
-
-    // Players further away than this don't feel the shot
-    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Weapon")
-    float FireShakeRadius = 3000.f;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Weapon")
-    float MuzzleFlashIntensity = 200000.f;
-
-    // Seconds the flash takes to fade out
-    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Weapon")
-    float MuzzleFlashTime = 0.12f;
-
-    float MuzzleFlashAlpha = 0.f;
-
-    // Fire and smoke at the end of the barrel
-    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Effects")
-    TObjectPtr<UNiagaraSystem> MuzzleEffect;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Effects")
-    TObjectPtr<UNiagaraSystem> TrackDustEffect;
-
-    // Below this speed (cm/s) the tracks don't kick up dust
-    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Effects")
-    float TrackDustMinSpeed = 150.f;
-
-    // One big blast when the tank is destroyed
-    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Effects")
-    TObjectPtr<UNiagaraSystem> WreckExplosionEffect;
-
-    // These two keep burning on the wreck until it respawns
-    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Effects")
-    TObjectPtr<UNiagaraSystem> WreckFireEffect;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Effects")
-    TObjectPtr<UNiagaraSystem> WreckSmokeEffect;
-
-    UPROPERTY(Transient)
-    TArray<TObjectPtr<UNiagaraComponent>> WreckEffects;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
-    TObjectPtr<USoundBase> EngineSound;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
-    TObjectPtr<USoundBase> TrackSound;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
-    TObjectPtr<USoundBase> FireSound;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
-    TObjectPtr<USoundBase> WreckExplosionSound;
-
-    // Loops on the wreck until it respawns
-    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
-    TObjectPtr<USoundBase> WreckFireSound;
-
-    // Speed (cm/s) where the engine and tracks reach their max volume and pitch
-    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
-    float SoundFullSpeed = 900.f;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
-    float EngineIdleVolume = 0.4f;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
-    float EngineMaxVolume = 0.8f;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
-    float EngineIdlePitch = 0.8f;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
-    float EngineMaxPitch = 1.4f;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
-    float TrackMaxVolume = 0.6f;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
-    float TrackMinPitch = 0.6f;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Sound")
-    float TrackMaxPitch = 1.3f;
-
-    // Smoothed 0..1 values so the sound doesn't jump with every bump
-    float EngineLoad = 0.f;
-    float TrackLevel = 0.f;
-
-    UPROPERTY(Transient)
-    TObjectPtr<UAudioComponent> WreckFireAudio;
 
     UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Camera")
     float ThirdPersonPitch = -12.f;
