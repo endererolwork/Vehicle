@@ -1,19 +1,26 @@
-﻿#include "CannonShell.h"
+#include "CannonShell.h"
+
+#include "../Vehicle_Simulator.h"
 
 ACannonShell::ACannonShell()
 {
-	Damage = 75.0f;
-	InitialSpeed = 2500.0f;
-	MaxSpeed = 2500.0f;
+    Damage = 40.f;
 }
 
-void ACannonShell::OnImpact(UPrimitiveComponent* HitComp, AActor* OtherActor,
-	UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit)
+void ACannonShell::HandleImpact(const FHitResult& Hit)
 {
-	// LSP: Base class davranışını koruyarak genişlet
-	// Önce normal hasar ver
-	Super::OnImpact(HitComp, OtherActor, OtherComp, NormalImpulse, Hit);
+    // Shell flies nose first (rotation follows velocity), so forward is the flight direction
+    const float CosAngle = FVector::DotProduct(-GetActorForwardVector(), Hit.ImpactNormal);
+    const float ImpactAngle = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(CosAngle, -1.f, 1.f)));
 
-	// Ek özellik: zırh delme hesabı (gelecekte)
-	// ArmorPenetration kullanılarak ek hasar hesaplanabilir
+    if (ImpactAngle > RicochetAngle)
+    {
+        UE_LOG(LogVehicleSim, Verbose, TEXT("Ricochet on %s (%.0f deg)"), *GetNameSafe(Hit.GetActor()), ImpactAngle);
+        return;
+    }
+
+    const float AngleScale = FMath::GetMappedRangeValueClamped(
+        FVector2f(0.f, RicochetAngle), FVector2f(1.f, MinAngleDamageScale), ImpactAngle);
+
+    ApplyDamageTo(Hit, Damage * AngleScale);
 }

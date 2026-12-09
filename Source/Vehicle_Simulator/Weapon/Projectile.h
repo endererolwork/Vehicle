@@ -1,13 +1,17 @@
-﻿#pragma once
+#pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "../Interfaces/IDamageable.h"
 #include "Projectile.generated.h"
 
 class UProjectileMovementComponent;
 class USphereComponent;
 
+/**
+ * Ballistic shell. Spawned on the server, clients run the same flight
+ * locally from the replicated spawn transform and launch speed.
+ * Only the server deals damage.
+ */
 UCLASS()
 class VEHICLE_SIMULATOR_API AProjectile : public AActor
 {
@@ -16,13 +20,18 @@ class VEHICLE_SIMULATOR_API AProjectile : public AActor
 public:
     AProjectile();
 
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+    // Call before FinishSpawning
+    void SetLaunchSpeed(float Speed);
+
 protected:
     virtual void BeginPlay() override;
 
-    UFUNCTION()
-    virtual void OnImpact(UPrimitiveComponent* HitComp, AActor* OtherActor,
-        UPrimitiveComponent* OtherComp, FVector NormalImpulse,
-        const FHitResult& Hit);
+    // Server only. Default: point damage to whatever was hit.
+    virtual void HandleImpact(const FHitResult& Hit);
+
+    void ApplyDamageTo(const FHitResult& Hit, float Amount);
 
     UPROPERTY(VisibleAnywhere, Category = "Projectile")
     TObjectPtr<USphereComponent> CollisionSphere;
@@ -33,9 +42,11 @@ protected:
     UPROPERTY(EditDefaultsOnly, Category = "Projectile")
     float Damage = 50.f;
 
-    UPROPERTY(EditDefaultsOnly, Category = "Projectile")
-    float InitialSpeed = 2000.f;
+private:
+    UFUNCTION()
+    void OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor,
+        UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit);
 
-    UPROPERTY(EditDefaultsOnly, Category = "Projectile")
-    float MaxSpeed = 2000.f;
+    UPROPERTY(Replicated)
+    float LaunchSpeed = 8000.f;
 };

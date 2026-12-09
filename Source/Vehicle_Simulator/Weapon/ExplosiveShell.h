@@ -1,28 +1,29 @@
-﻿#pragma once
+#pragma once
 
 #include "CoreMinimal.h"
 #include "Projectile.h"
 #include "ExplosiveShell.generated.h"
 
+/**
+ * High explosive shell, damages everything around the impact point.
+ */
 UCLASS()
 class VEHICLE_SIMULATOR_API AExplosiveShell : public AProjectile
 {
-	GENERATED_BODY()
+    GENERATED_BODY()
 
 public:
-	AExplosiveShell();
+    AExplosiveShell();
 
 protected:
-	virtual void OnImpact(UPrimitiveComponent* HitComp, AActor* OtherActor,
-		UPrimitiveComponent* OtherComp, FVector NormalImpulse,
-		const FHitResult& Hit) override;
+    virtual void HandleImpact(const FHitResult& Hit) override;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Explosive")
-	float ExplosionRadius = 500.0f;
+    UPROPERTY(EditDefaultsOnly, Category = "Explosive")
+    float InnerRadius = 150.f;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Explosive")
-	float ExplosionDamage = 100.0f;
+    UPROPERTY(EditDefaultsOnly, Category = "Explosive")
+    float OuterRadius = 500.f;
 
-private:
-	void ApplyRadialDamage(const FVector& ExplosionLocation);
+    UPROPERTY(EditDefaultsOnly, Category = "Explosive")
+    float MinDamage = 5.f;
 };

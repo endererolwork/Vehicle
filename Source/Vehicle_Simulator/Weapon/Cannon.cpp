@@ -1,49 +1,14 @@
-﻿#include "Cannon.h"
-#include "Projectile.h"
-#include "Engine/World.h"
-#include "GameFramework/Actor.h"
+#include "Cannon.h"
 
-void UCannon::Initialize(UWorld* InWorld, AActor* InOwner)
+#include "CannonShell.h"
+#include "UObject/ConstructorHelpers.h"
+
+UCannon::UCannon()
 {
-	WorldContext = InWorld;
-	OwnerActor = InOwner;
-}
+    ReloadTime = 3.f;
+    MuzzleVelocity = 8000.f;
 
-void UCannon::Fire_Implementation(const FFireParams& Params)
-{
-	if (!WorldContext || !OwnerActor || !CanFire_Implementation())
-	{
-		return;
-	}
-
-	// Spawn projectile
-	FActorSpawnParameters SpawnParams;
-	SpawnParams.Owner = OwnerActor;
-	SpawnParams.Instigator = Cast<APawn>(OwnerActor);
-	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-
-	const FRotator SpawnRotation = Params.Direction.Rotation();
-	
-	if (CannonShellClass)
-	{
-		WorldContext->SpawnActor<AProjectile>(CannonShellClass, Params.Origin, SpawnRotation, SpawnParams);
-	}
-
-	LastFireTime = WorldContext->GetTimeSeconds();
-}
-
-bool UCannon::CanFire_Implementation() const
-{
-	if (!WorldContext)
-	{
-		return false;
-	}
-
-	const float CurrentTime = WorldContext->GetTimeSeconds();
-	return (CurrentTime - LastFireTime) >= FireCooldown;
-}
-
-float UCannon::GetCooldown_Implementation() const
-{
-	return FireCooldown;
+    // The blueprint shell has the mesh, fall back to the bare C++ class if it is missing
+    static ConstructorHelpers::FClassFinder<AProjectile> ShellBP(TEXT("/Game/BluePrints/ACannonShell"));
+    ProjectileClass = ShellBP.Succeeded() ? ShellBP.Class : TSubclassOf<AProjectile>(ACannonShell::StaticClass());
 }

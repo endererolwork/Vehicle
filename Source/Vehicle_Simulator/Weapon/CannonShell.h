@@ -1,22 +1,29 @@
-﻿#pragma once
+#pragma once
 
 #include "CoreMinimal.h"
 #include "Projectile.h"
 #include "CannonShell.generated.h"
 
+/**
+ * Armor piercing shell. Damage depends on the impact angle,
+ * very shallow hits bounce off without damage.
+ */
 UCLASS()
 class VEHICLE_SIMULATOR_API ACannonShell : public AProjectile
 {
-	GENERATED_BODY()
+    GENERATED_BODY()
 
 public:
-	ACannonShell();
+    ACannonShell();
 
 protected:
-	virtual void OnImpact(UPrimitiveComponent* HitComp, AActor* OtherActor,
-		UPrimitiveComponent* OtherComp, FVector NormalImpulse,
-		const FHitResult& Hit) override;
+    virtual void HandleImpact(const FHitResult& Hit) override;
 
-	UPROPERTY(EditDefaultsOnly, Category = "CannonShell")
-	float ArmorPenetration = 100.0f;
+    // Angle from the surface normal (0 = straight on) above which the shell ricochets
+    UPROPERTY(EditDefaultsOnly, Category = "CannonShell")
+    float RicochetAngle = 70.f;
+
+    // Damage multiplier right before the ricochet angle
+    UPROPERTY(EditDefaultsOnly, Category = "CannonShell")
+    float MinAngleDamageScale = 0.4f;
 };

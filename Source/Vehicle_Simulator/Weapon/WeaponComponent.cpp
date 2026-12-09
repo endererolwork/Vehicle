@@ -1,84 +1,82 @@
 #include "WeaponComponent.h"
+
 #include "Cannon.h"
-#include "MachineGun.h"
-#include "RocketLauncher.h"
-#include "GameFramework/Actor.h"
 #include "Engine/World.h"
+#include "GameFramework/GameStateBase.h"
+#include "Net/UnrealNetwork.h"
 
 UWeaponComponent::UWeaponComponent()
 {
     PrimaryComponentTick.bCanEverTick = false;
+    SetIsReplicatedByDefault(true);
+    DefaultWeaponClass = UCannon::StaticClass();
+}
+
+void UWeaponComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(UWeaponComponent, NextFireTime);
+    DOREPLIFETIME(UWeaponComponent, ReloadTime);
 }
 
 void UWeaponComponent::BeginPlay()
 {
     Super::BeginPlay();
 
-    // Blueprint'te DefaultWeaponClass set edildiyse onu, yoksa Cannon fallback
-    TSubclassOf<UObject> WeaponToUse = DefaultWeaponClass
-        ? DefaultWeaponClass
-        : TSubclassOf<UObject>(UCannon::StaticClass());
-    SetActiveWeaponByClass(WeaponToUse);
-}
-
-void UWeaponComponent::SetActiveWeaponByClass(TSubclassOf<UObject> WeaponClass)
-{
-    if (!WeaponClass) return;
-
-    // Create weapon instance
-    UObject* WeaponObject = NewObject<UObject>(this, WeaponClass);
-
-    // Verify it implements IWeapon
-    if (WeaponObject && WeaponObject->Implements<UWeapon>())
+    // Weapons only exist on the server
+    if (!GetOwner()->HasAuthority() || !DefaultWeaponClass)
     {
-        ActiveWeapon.SetObject(WeaponObject);
-        ActiveWeapon.SetInterface(Cast<IWeapon>(WeaponObject));
-
-        // Initialize weapon (if it has Initialize method)
-        // This is specific to our weapon implementations
-        if (UCannon* Cannon = Cast<UCannon>(WeaponObject))
-        {
-            Cannon->Initialize(GetWorld(), GetOwner());
-        }
-        else if (UMachineGun* MG = Cast<UMachineGun>(WeaponObject))
-        {
-            MG->Initialize(GetWorld(), GetOwner());
-        }
-        else if (URocketLauncher* RL = Cast<URocketLauncher>(WeaponObject))
-        {
-            RL->Initialize(GetWorld(), GetOwner());
-        }
+        return;
     }
+
+    ActiveWeapon = NewObject<UVehicleWeapon>(this, DefaultWeaponClass);
+    ReloadTime = ActiveWeapon->GetReloadTime();
 }
 
-void UWeaponComponent::RequestFire(const FFireParams& Params)
+bool UWeaponComponent::TryFire(const FVector& MuzzleLocation, const FVector& Direction)
 {
-    if (!ActiveWeapon.GetObject()) return;
-
-    // DIP: Call through interface - we don't know the concrete type
-    if (IWeapon::Execute_CanFire(ActiveWeapon.GetObject()))
+    if (!GetOwner()->HasAuthority() || !ActiveWeapon)
     {
-        Server_Fire(Params);
+        return false;
     }
+
+    const float Now = GetWorld()->GetTimeSeconds();
+    if (Now < NextFireTime)
+    {
+        return false;
+    }
+
+    ActiveWeapon->Fire(GetOwner(), MuzzleLocation, Direction);
+    NextFireTime = Now + ReloadTime;
+
+    Multicast_OnFired(MuzzleLocation, Direction);
+    return true;
 }
 
-void UWeaponComponent::Server_Fire_Implementation(const FFireParams& Params)
+void UWeaponComponent::Multicast_OnFired_Implementation(FVector_NetQuantize MuzzleLocation,
+    FVector_NetQuantizeNormal Direction)
 {
-    if (!GetOwner()->HasAuthority() || !ActiveWeapon.GetObject()) return;
-
-    // DIP: Fire through interface
-    IWeapon::Execute_Fire(ActiveWeapon.GetObject(), Params);
-
-    Multicast_FireEffects(Params.Origin, Params.Direction);
+    OnWeaponFired.Broadcast(MuzzleLocation, Direction);
 }
 
-bool UWeaponComponent::Server_Fire_Validate(const FFireParams& Params)
+float UWeaponComponent::GetServerTime() const
 {
-    return Params.Direction.IsNormalized();
+    const AGameStateBase* GameState = GetWorld()->GetGameState();
+    return GameState ? GameState->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
 }
 
-void UWeaponComponent::Multicast_FireEffects_Implementation(
-    FVector Origin, FVector Direction)
+float UWeaponComponent::GetReloadProgress() const
 {
-    // Ateş efektleri buraya — partikül, ses
+    if (ReloadTime <= 0.f)
+    {
+        return 1.f;
+    }
+
+    const float Remaining = NextFireTime - GetServerTime();
+    return 1.f - FMath::Clamp(Remaining / ReloadTime, 0.f, 1.f);
+}
+
+float UWeaponComponent::GetProjectileSpeed() const
+{
+    return ActiveWeapon ? ActiveWeapon->GetProjectileSpeed() : 0.f;
 }
