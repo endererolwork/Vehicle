@@ -37,17 +37,17 @@ void AArmoredHUD::DrawHUD()
     {
     case EVehicleRole::Driver:
         DrawTextLine(TEXT("Role: Driver"), FLinearColor::Green);
-        DrawTextLine(TEXT("W/S throttle   A/D steer   Space brake"));
+        DrawTextLine(TEXT("Throttle W/S (RT/LT)   Steer A/D (left stick)   Brake Space (A)"));
         break;
     case EVehicleRole::Gunner:
         DrawTextLine(TEXT("Role: Gunner"), FLinearColor::Green);
-        DrawTextLine(TEXT("Mouse aim   LMB fire"));
+        DrawTextLine(TEXT("Aim mouse (right stick)   Fire LMB (RT)"));
         break;
     default:
-        DrawTextLine(TEXT("Spectating - press Tab to take a seat"), FLinearColor::Yellow);
+        DrawTextLine(TEXT("Spectating - press Tab (Y) to take a seat"), FLinearColor::Yellow);
         break;
     }
-    DrawTextLine(TEXT("Tab switch seat   C toggle sight camera"));
+    DrawTextLine(TEXT("Switch seat Tab (Y)   Sight camera C (R3)"));
 
     if (const AArmoredVehicle* Vehicle = PC->GetCurrentVehicle())
     {

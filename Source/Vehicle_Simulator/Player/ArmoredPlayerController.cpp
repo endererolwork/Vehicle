@@ -222,7 +222,9 @@ void AArmoredPlayerController::OnRotateTurret(const FInputActionValue& Value)
 {
     if (AGunnerPawn* Seat = GetGunnerSeat())
     {
-        Seat->AddAimInput(Value.Get<FVector2D>() * GetWorld()->GetDeltaSeconds());
+        // Frame time is applied in IMC_Gunner on the stick only, mouse movement
+        // is already per frame and must not be scaled again
+        Seat->AddAimInput(Value.Get<FVector2D>());
     }
 }
 
