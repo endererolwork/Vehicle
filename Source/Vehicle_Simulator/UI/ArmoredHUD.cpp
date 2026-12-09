@@ -47,7 +47,7 @@ void AArmoredHUD::DrawHUD()
         DrawTextLine(TEXT("Spectating - press Tab to take a seat"), FLinearColor::Yellow);
         break;
     }
-    DrawTextLine(TEXT("Tab switch seat   camera key toggles sight"));
+    DrawTextLine(TEXT("Tab switch seat   C toggle sight camera"));
 
     if (const AArmoredVehicle* Vehicle = PC->GetCurrentVehicle())
     {

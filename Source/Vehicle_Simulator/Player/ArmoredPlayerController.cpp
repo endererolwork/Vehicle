@@ -10,17 +10,22 @@
 #include "../Vehicle/ArmoredVehicle.h"
 #include "../Vehicle/GunnerPawn.h"
 
-EVehicleRole AArmoredPlayerController::GetCurrentRole() const
+EVehicleRole AArmoredPlayerController::GetRoleForPawn(const APawn* Pawn)
 {
-    if (GetDrivenVehicle())
+    if (Pawn && Pawn->IsA<AArmoredVehicle>())
     {
         return EVehicleRole::Driver;
     }
-    if (GetGunnerSeat())
+    if (Pawn && Pawn->IsA<AGunnerPawn>())
     {
         return EVehicleRole::Gunner;
     }
     return EVehicleRole::None;
+}
+
+EVehicleRole AArmoredPlayerController::GetCurrentRole() const
+{
+    return GetRoleForPawn(GetPawn());
 }
 
 AArmoredVehicle* AArmoredPlayerController::GetCurrentVehicle() const

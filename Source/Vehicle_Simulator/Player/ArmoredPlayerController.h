@@ -25,6 +25,9 @@ public:
     UFUNCTION(BlueprintPure, Category = "Role")
     EVehicleRole GetCurrentRole() const;
 
+    // Vehicle = driver, gunner seat = gunner, anything else = none
+    static EVehicleRole GetRoleForPawn(const APawn* Pawn);
+
     // The vehicle we are in, as driver or gunner
     UFUNCTION(BlueprintPure, Category = "Role")
     AArmoredVehicle* GetCurrentVehicle() const;
