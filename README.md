@@ -89,6 +89,27 @@ Efektleri C++ oynatıyor, hangi efektin kullanılacağı `BP_ArmoredVehicle` ve 
 
 Efektler motorla gelen Starter Content'teki Cascade efektlerinden (P_Explosion, P_Fire, P_Smoke, P_Sparks) Epic'in Cascade to Niagara Converter plugin'i ile çevrildi. Çevirirken boyutları tanka göre büyütüldü ve renkleri biraz toprak tonuna çekildi. Plugin sadece çeviri için açıldı, projede açık değil. Kullandıkları materyal ve texture'lar `Content/FX/Materials` ve `Content/FX/Textures` altında.
 
+### Sesler
+
+`Content/Audio` altında tank sesleri var:
+
+- `S_EngineLoop`: motor sesi. Tank dururken rölantide kısık, hızlandıkça sesi ve pitch'i artıyor. Gaza basınca tank hareket etmeden de biraz yükseliyor.
+- `S_TrackLoop`: palet şakırtısı. Tank dururken ve havadayken duyulmuyor, hızla birlikte açılıyor ve şakırtı hızlanıyor.
+- `S_CannonFire`: atış sesi, tank yanınca çıkan patlamada da kullanılıyor.
+- `S_ShellImpact`: mermi isabeti.
+- `S_Ricochet`: mermi tanktan sekince.
+- `S_WreckFire`: yanan tankın üstünde dönen ateş sesi, tamir edilince duruyor.
+
+Motor, palet ve sekme sesleri hazır bir dosyadan değil, editörün Python'uyla üretildi: motor 30 Hz'lik ateşleme darbeleri ve harmonikleri ile alçak frekanslı bir gürültüden, palet sesi saniyede 10 metalik tıkırtıdan oluşuyor. Atış, isabet ve ateş sesleri motorla gelen Starter Content'ten (Explosion01, Explosion02, Fire01).
+
+Ses seviyesini ayarlamak için:
+
+- Hepsini birden: `SC_TankSFX` sound class'ının Volume değeri (şu an 0.8).
+- Tek bir sesi: ses dosyasının kendi Volume değeri.
+- Motor ve palet: `BP_ArmoredVehicle` içinde Vehicle|Sound kategorisi. Rölanti ve tam hızdaki ses ve pitch değerleri ile sesin en yükseğe çıktığı hız (`SoundFullSpeed`) buradan değişiyor.
+
+Döngü seslerinin duyulma mesafesi `ATT_TankLoop` (yaklaşık 60 m), atış ve patlamalarınki `ATT_Blast` (yaklaşık 250 m) içinde. Aynı anda çalabilecek ses sayısı `SCon_TankLoops` (8) ve `SCon_TankShots` (6) ile sınırlı, fazlası olursa en kısık olan susuyor. Sesler de efektler gibi dedicated server'da çalmıyor.
+
 ### Düşman AI
 
 Server'da çalışan basit bir controller. Doğduğu yerin etrafındaki noktalar arasında devriye geziyor. Görüş mesafesinde ve görüş hattında bir oyuncu tankı görürse yaklaşıyor, menzile girince duruyor, mermi düşüşünü hesaba katarak nişan alıyor ve namlu hedefe döndüğünde ateş ediyor. İki atış arasında 4 ile 7 saniye arası rastgele bekliyor, böylece oyuncunun saklanmaya vakti oluyor. Oyunda iki düşman tank var, oyuncunun 90 m önünde doğuyorlar.
@@ -121,4 +142,3 @@ UnrealEditor-Cmd.exe Vehicle_Simulator.uproject -ExecCmds="Automation RunTests V
 
 - AI navmesh kullanmıyor, engellerin etrafından dolaşamıyor.
 - Client tarafında atış ve kule için prediction yok, yüksek ping'de gecikme hissedilir.
-- Efektlerin sesi yok.
