@@ -2,6 +2,28 @@
 
 Unreal Engine 5.3.2 ile C++ yazılmış zırhlı araç demosu. Araçta fizik tabanlı sürüş, kule ve namlu kontrolü, top atışı, sürücü ve nişancı rolleri ve listen server multiplayer var. Blueprint sadece mesh, input asset'leri ve görsel efekt bağlamak için kullanılıyor, oyun mantığının hepsi C++ tarafında.
 
+## Screenshots
+
+Görüntüler ProvingGround haritasında oyun çalıştırılarak alındı.
+
+### Multiplayer çatışma
+
+| | |
+|---|---|
+| ![Nişancı nişangahından düşman tanka isabet](Docs/media/combat_hit_gunner_sight.jpg) | ![Düşman tankın atışı, sürücü kamerası](Docs/media/combat_enemy_fire.jpg) |
+| Client nişancı nişangahı, merminin düşman tanka isabeti | Listen server sürücü kamerası, düşman tank ateş ediyor |
+| ![Yanan enkaz](Docs/media/combat_burning_wreck.jpg) | ![Client tarafında namlu ateşi](Docs/media/combat_client_muzzle.jpg) |
+| Vurulan aracın yanan enkazı | Client tarafından görülen namlu ateşi |
+
+### Tank mekanikleri
+
+| | |
+|---|---|
+| ![Rampaya çıkış](Docs/media/mech_ramp.jpg) | ![Hendek geçişi](Docs/media/mech_ditch.jpg) |
+| Rampaya çıkarken öne kalkan gövde ve palet tozu | Hendeği çapraz geçerken yana yatan gövde |
+| ![Sürücü kamerası](Docs/media/mech_driver_dust.jpg) | ![Nişancı nişangahı](Docs/media/mech_gunner_sight.jpg) |
+| Sürücü üçüncü şahıs kamerası, palet tozu | Nişancı koltuğu, nişangah ve artı işareti |
+
 ## Kurulum
 
 1. Projeyi UE 5.3.2 ile açın, editör modülü derlemek isterse onaylayın (ya da `Vehicle_Simulator.sln` üzerinden Development Editor olarak derleyin).
